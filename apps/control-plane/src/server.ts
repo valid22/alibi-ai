@@ -1,12 +1,18 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import express from "express";
 import { api } from "./api/routes.js";
 import { renderShell } from "./ui/shell.js";
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const publicDir = path.join(__dirname, "..", "public");
+
 const app = express();
 app.use(express.json({ limit: "2mb" }));
+app.use(express.static(publicDir));
 
 app.use("/api", api);
-app.get("/", (_req, res) => {
+app.get("*", (_req, res) => {
   res.type("html").send(renderShell());
 });
 

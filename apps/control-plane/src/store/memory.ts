@@ -5,6 +5,7 @@
 
 import { randomUUID } from "node:crypto";
 import type {
+  Baseline,
   Case,
   Project,
   RecordSession,
@@ -19,6 +20,7 @@ export const db = {
   projects: new Map<string, Project>(),
   suites: new Map<string, Suite>(),
   cases: new Map<string, Case>(),
+  baselines: new Map<string, Baseline>(),
   sessions: new Map<string, RecordSession>(),
   runs: new Map<string, Run>(),
 };
@@ -33,14 +35,195 @@ export function seedDemoProject(): Project {
   };
   db.projects.set(project.id, project);
 
-  const suite: Suite = {
+  const baseline: Baseline = {
+    id: randomUUID(),
+    projectId: project.id,
+    version: 3,
+    label: "menu + empty orders",
+    schemaFingerprint: "pg:public+redis:1",
+    storageRefs: {
+      sql: "baselines/demo-coffee/v3.sql",
+      redis: "baselines/demo-coffee/v3.rdb",
+    },
+    createdAt: now(),
+  };
+  db.baselines.set(baseline.id, baseline);
+  project.activeBaselineId = baseline.id;
+  project.updatedAt = now();
+
+  const prior: Baseline = {
+    id: randomUUID(),
+    projectId: project.id,
+    version: 2,
+    label: "pre-tax fields",
+    schemaFingerprint: "pg:public+redis:1",
+    storageRefs: { sql: "baselines/demo-coffee/v2.sql" },
+    createdAt: now(),
+  };
+  db.baselines.set(prior.id, prior);
+
+  const suiteCheckout: Suite = {
     id: randomUUID(),
     projectId: project.id,
     name: "checkout",
-    description: "Order flow",
+    description: "Order → pay happy path",
     createdAt: now(),
   };
-  db.suites.set(suite.id, suite);
+  const suiteAuth: Suite = {
+    id: randomUUID(),
+    projectId: project.id,
+    name: "menu",
+    description: "Catalog reads",
+    createdAt: now(),
+  };
+  db.suites.set(suiteCheckout.id, suiteCheckout);
+  db.suites.set(suiteAuth.id, suiteAuth);
+
+  const demoCase: Case = {
+    id: "case-checkout-happy",
+    suiteId: suiteCheckout.id,
+    projectId: project.id,
+    name: "happy path — latte then pay",
+    tags: ["smoke", "checkout"],
+    owner: "platform",
+    caseVersion: 2,
+    baselineVersion: 3,
+    schemaFingerprint: baseline.schemaFingerprint,
+    steps: [
+      {
+        id: randomUUID(),
+        order: 1,
+        request: { method: "GET", path: "/menu" },
+        response: { status: 200 },
+        mutations: [],
+        reads: [{ plugin: "redis", op: "GET", target: "menu:v1" }],
+        assertions: [
+          { id: randomUUID(), path: "reads[0].result", kind: "exists" },
+        ],
+        ignoreRules: [{ path: "*.updatedAt", reason: "volatile" }],
+      },
+      {
+        id: randomUUID(),
+        order: 2,
+        request: {
+          method: "POST",
+          path: "/orders",
+          body: { drinkId: "latte", qty: 1 },
+        },
+        response: { status: 201 },
+        mutations: [
+          { plugin: "postgres", op: "INSERT", target: "orders", after: { status: "open" } },
+        ],
+        reads: [],
+        assertions: [
+          {
+            id: randomUUID(),
+            path: "mutations[0].after.status",
+            kind: "equals",
+            expected: "open",
+          },
+        ],
+        ignoreRules: [{ path: "mutations[0].after.id", reason: "generated id" }],
+      },
+      {
+        id: randomUUID(),
+        order: 3,
+        request: { method: "POST", path: "/orders/:id/pay" },
+        response: { status: 200 },
+        mutations: [
+          { plugin: "postgres", op: "UPDATE", target: "orders", after: { status: "paid" } },
+        ],
+        reads: [],
+        assertions: [
+          {
+            id: randomUUID(),
+            path: "mutations[0].after.status",
+            kind: "equals",
+            expected: "paid",
+          },
+        ],
+        ignoreRules: [],
+      },
+    ],
+    createdAt: now(),
+    updatedAt: now(),
+  };
+  db.cases.set(demoCase.id, demoCase);
+
+  const menuCase: Case = {
+    id: "case-menu-read",
+    suiteId: suiteAuth.id,
+    projectId: project.id,
+    name: "menu catalog read",
+    tags: ["smoke", "menu"],
+    owner: "platform",
+    caseVersion: 1,
+    baselineVersion: 3,
+    schemaFingerprint: baseline.schemaFingerprint,
+    steps: [
+      {
+        id: randomUUID(),
+        order: 1,
+        request: { method: "GET", path: "/menu" },
+        response: { status: 200 },
+        mutations: [],
+        reads: [{ plugin: "redis", op: "GET", target: "menu:v1" }],
+        assertions: [
+          { id: randomUUID(), path: "response.status", kind: "equals", expected: 200 },
+        ],
+        ignoreRules: [],
+      },
+    ],
+    createdAt: now(),
+    updatedAt: now(),
+  };
+  db.cases.set(menuCase.id, menuCase);
+
+  const passedRun: Run = {
+    id: randomUUID(),
+    projectId: project.id,
+    caseId: demoCase.id,
+    mode: "verify",
+    status: "passed",
+    baselineVersion: 3,
+    stepResults: demoCase.steps.map((s) => ({
+      stepId: s.id,
+      passed: true,
+      diffs: [],
+    })),
+    startedAt: now(),
+    finishedAt: now(),
+  };
+  const failedRun: Run = {
+    id: randomUUID(),
+    projectId: project.id,
+    caseId: demoCase.id,
+    mode: "verify",
+    status: "failed",
+    baselineVersion: 3,
+    stepResults: [
+      { stepId: demoCase.steps[0].id, passed: true, diffs: [] },
+      {
+        stepId: demoCase.steps[1].id,
+        passed: false,
+        diffs: [
+          {
+            plugin: "postgres",
+            target: "orders",
+            message: "status expected open, got pending_payment",
+            expected: "open",
+            actual: "pending_payment",
+          },
+        ],
+      },
+      { stepId: demoCase.steps[2].id, passed: false, diffs: [] },
+    ],
+    startedAt: now(),
+    finishedAt: now(),
+  };
+  db.runs.set(passedRun.id, passedRun);
+  db.runs.set(failedRun.id, failedRun);
+
   return project;
 }
 

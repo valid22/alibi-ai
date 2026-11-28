@@ -35,6 +35,29 @@ api.get("/projects/:id/suites", (req, res) => {
   res.json(suites);
 });
 
+api.get("/projects/:id/baselines", (req, res) => {
+  const baselines = [...db.baselines.values()]
+    .filter((b) => b.projectId === req.params.id)
+    .sort((a, b) => b.version - a.version);
+  res.json(baselines);
+});
+
+api.get("/projects/:id/cases", (req, res) => {
+  const cases = [...db.cases.values()].filter(
+    (c) => c.projectId === req.params.id,
+  );
+  res.json(cases);
+});
+
+api.get("/cases/:id", (req, res) => {
+  const c = db.cases.get(req.params.id);
+  if (!c) {
+    res.status(404).json({ error: "case not found" });
+    return;
+  }
+  res.json(c);
+});
+
 /** Record session: Start → live steps → Stop. */
 api.post("/projects/:id/sessions", (req, res) => {
   const project = db.projects.get(req.params.id);
@@ -84,9 +107,21 @@ api.post("/sessions/:id/stop", (req, res) => {
  * TODO: POST /cases from stopped session
  * TODO: POST /runs verify-live against case + baseline
  * TODO: POST /cases/:id/approve | /re-record
- * TODO: baselines capture / activate / restore
+ * TODO: baselines capture / activate / restore (mutations)
  */
 
-api.get("/runs", (_req, res) => {
-  res.json([...db.runs.values()]);
+api.get("/runs", (req, res) => {
+  const projectId = req.query.projectId as string | undefined;
+  let runs = [...db.runs.values()];
+  if (projectId) runs = runs.filter((r) => r.projectId === projectId);
+  res.json(runs);
+});
+
+api.get("/runs/:id", (req, res) => {
+  const run = db.runs.get(req.params.id);
+  if (!run) {
+    res.status(404).json({ error: "run not found" });
+    return;
+  }
+  res.json(run);
 });
