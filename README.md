@@ -4,7 +4,12 @@
 
 Alibi records ordered inbound API calls plus all in-span state mutations and selective reads (SQL, Redis, later plugins), then **verify-live** against that contract. Failures surface cross-team drift; resolve by **approve**, **re-record**, or **fix**.
 
-Not a Postman clone. Backend capture only. Open source; BYO staging.
+Not a Postman clone. Backend capture only. Open source; BYO staging — Alibi observes your sandbox, it does not mock your database.
+
+## Docs
+
+- **[Developer quickstart](docs/developer-quickstart.md)** — clone, run control plane + demo coffee, record a step, where data lives
+- **[SDK guide](docs/sdk-guide.md)** — modes, spans, plugins, Express / FastAPI integration, env vars, implemented vs stubbed
 
 ## Thesis (verify-live)
 
@@ -26,9 +31,10 @@ packages/sdk-node          Express middleware (off|record|verify)
 apps/control-plane         API + timeline-first Record UI shell
 apps/demo-coffee           Sample coffee-shop API
 python/alibi_sdk           FastAPI middleware + pytest
+docs/                      SDK guide + developer quickstart
 ```
 
-## Quickstart sketch
+## Quickstart
 
 ```bash
 pnpm install
@@ -37,11 +43,13 @@ pnpm --filter @alibi/control-plane dev   # http://127.0.0.1:4100
 pnpm --filter @alibi/demo-coffee dev     # http://127.0.0.1:4200
 ```
 
-### Node / Express (3 lines)
+Then follow [docs/developer-quickstart.md](docs/developer-quickstart.md) to start a record session and append a step. **Today the SDK does not auto-upload steps** — use the control plane API (or UI Start + `POST /api/sessions/:id/steps`).
+
+### Node / Express
 
 ```ts
 import { alibi } from "@alibi/sdk-node";
-alibi.init({ project: "demo-coffee", plugins: [/* sql(), redis() */] });
+alibi.init({ project: "demo-coffee", plugins: [/* createPostgresPlugin(), createRedisPlugin() */] });
 app.use(alibi.middleware());
 ```
 
@@ -53,10 +61,9 @@ alibi.init(project="demo-coffee", plugins=[])
 app.middleware("http")(alibi.middleware)
 ```
 
-Set `ALIBI_MODE=record` and send `x-alibi-sandbox: 1` while driving the demo; open the control plane Record UI for the step timeline.
+With `ALIBI_MODE=record`, responses include `x-alibi-span-id`. Prefer sending `x-alibi-sandbox: 1` on sandbox traffic.
 
 ```bash
-# Python SDK tests
 pip install -e "python/alibi_sdk[dev]"
 pnpm test:python
 ```
@@ -65,6 +72,8 @@ pnpm test:python
 
 This scaffold resolves as packages but is **skeletal**:
 
+- [x] Domain types, plugin contract, Express + FastAPI middleware shells
+- [x] Control plane record session API + timeline UI shell
 - [ ] Real SQL / Redis observe + snapshot / restore
 - [ ] SDK → control plane step upload (record path)
 - [ ] Verify-live + diff + approve / re-record
