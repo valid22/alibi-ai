@@ -1,7 +1,6 @@
 /**
- * Case-first control-plane shell.
+ * Case-first control-plane shell — connected journey chrome.
  * Hierarchy: Workspace → Project → Suite → Case → Steps; Baseline + Runs support.
- * Styles/scripts in /public; client routes via hash.
  */
 
 export function renderShell(): string {
@@ -17,12 +16,16 @@ export function renderShell(): string {
 <body>
   <div class="app">
     <header class="topbar">
-      <a class="brand" href="/" data-link aria-label="Alibi.AI cases">
-        <span class="brand-mark">Alibi<span>.AI</span></span>
-        <span class="brand-sub">cases</span>
-      </a>
+      <div class="topbar-left">
+        <a class="brand" href="/" data-link aria-label="Alibi.AI cases">
+          <span class="brand-mark">Alibi<span>.AI</span></span>
+          <span class="brand-sub">cases</span>
+        </a>
+        <div class="project-ctx" id="project-ctx"></div>
+      </div>
       <nav class="nav" id="nav" aria-label="Primary"></nav>
     </header>
+    <div class="crumb-bar" id="crumbs" aria-label="Breadcrumb"></div>
     <main class="main" id="app"></main>
     <footer class="footer">Cases · verify-live · BYO staging</footer>
   </div>
