@@ -1,8 +1,8 @@
 # Alibi.AI — Architecture & MVP Plan
 
-> Docs index: [README.md](./README.md) · [SDK guide](./sdk-guide.md) · [Quickstart](./developer-quickstart.md)
+> [Docs index](./README.md) · [SDK guide](./sdk-guide.md) · [Quickstart](./developer-quickstart.md)
 
-Locked decisions from product discussion (2026-11-28).
+Locked decisions from product discussion (2026-11-28). Implementation status belongs in the [SDK guide](./sdk-guide.md), not here.
 
 ## Product thesis
 
@@ -48,8 +48,8 @@ Workspace
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│  Alibi Control Plane (app)                              │
-│  UI · case store · baselines · runs · approve/re-record │
+│  Alibi Control Plane                                    │
+│  Cases · Baseline · Record · Runs · approve/re-record   │
 └──────────────────────────┬──────────────────────────────┘
                            │ API
 ┌──────────────────────────▼──────────────────────────────┐
@@ -69,18 +69,18 @@ Workspace
 - Sandbox traffic marker (header and/or tenant).
 - Framework middleware first: Express and FastAPI.
 - Plugin contract: `snapshot` · `observe` (mutations + reads) · `diff` · `restore` (baseline).
+- Node ships SQL/Redis plugin stubs; Python middleware exists without SQL/Redis plugin packages yet.
 
 ### Control plane
 
 Surfaces (one job each):
 
-1. Projects / Suites — organize
-2. Baseline — active version, capture, reset
-3. Record — Start → Record/Stop; live step timeline
-4. Case detail — steps, asserts, ignore rules, approve / re-record
-5. Runs — step-level pass/fail diffs
+1. **Cases** — browse suites/cases; case detail with step timeline, diffs, field-pick, staged approvals
+2. **Baseline** — active version, history (capture / reset when implemented)
+3. **Record** — Start → live steps → Stop
+4. **Runs** — step-level pass/fail diffs
 
-Primary visual: **step timeline**, not a metrics dashboard.
+Primary visual: **case + step timeline** with mutation/read tables and visual diffs — not a metrics dashboard. Approvals stage into a floating queue before confirm (UI today; APIs later).
 
 ## MVP scope
 
@@ -88,8 +88,8 @@ Primary visual: **step timeline**, not a metrics dashboard.
 
 - Monorepo on GitHub (app + SDK packages + SQL/Redis plugins)
 - Control plane: projects, suites, cases, baselines, record session, runs
-- SDK: Node (Express) + Python (FastAPI) stubs with shared concepts
-- Plugins: PostgreSQL + Redis
+- SDK: Node (Express) + Python (FastAPI) with shared concepts
+- Plugins: PostgreSQL + Redis (Node first)
 - Baseline capture / activate / restore
 - Record → save case → verify-live → fail with diff → approve or re-record
 - Basic ignore rules (timestamps, ids)
@@ -106,13 +106,13 @@ Primary visual: **step timeline**, not a metrics dashboard.
 
 ## Suggested build order
 
-1. Domain types + case/baseline/run store schema
-2. Plugin contract + SQL + Redis reference plugins
-3. SDK middleware (record path) + sample coffee API
-4. Control plane API + Record/Stop session
-5. Verify-live + diff + approve/re-record
-6. Minimal UI (timeline-first)
-7. Docs: 3-line SDK quickstart + baseline ops
+1. ~~Domain types + case/baseline/run store schema~~ (types + in-memory store)
+2. ~~Plugin contract + SQL + Redis reference plugins~~ (Node stubs)
+3. ~~SDK middleware (record path) + sample coffee API~~ (spans only; no upload)
+4. ~~Control plane API + Record session + case-first UI~~ (seeded data; UI diffs/approvals)
+5. Real plugin observe / snapshot / restore
+6. SDK step upload + verify-live + approve/re-record APIs
+7. Persist control-plane store; polish ignore rules / baseline ops
 
 ## Open for implementation (non-blocking)
 
