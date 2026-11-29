@@ -242,12 +242,12 @@
     return `
       <div class="json-diff">
         <div class="json-diff-tabs" role="tablist">
-          <button type="button" class="diff-tab active" data-diff-tab="fields">Field diff</button>
-          <button type="button" class="diff-tab" data-diff-tab="side">Side-by-side</button>
+          <button type="button" class="diff-tab active" data-diff-tab="side">Side-by-side</button>
+          <button type="button" class="diff-tab" data-diff-tab="fields">Field diff</button>
           <button type="button" class="diff-tab" data-diff-tab="raw">Raw JSON</button>
         </div>
-        <div class="diff-pane active" data-diff-pane="fields">${structured}</div>
-        <div class="diff-pane" data-diff-pane="side">${sideBySide}</div>
+        <div class="diff-pane active" data-diff-pane="side">${sideBySide}</div>
+        <div class="diff-pane" data-diff-pane="fields">${structured}</div>
         <div class="diff-pane" data-diff-pane="raw">
           <div class="obs-diff raw-dumps">
             <div><span class="diff-label">${esc(leftLabel)}</span><pre class="code-block">${esc(leftText || "null")}</pre></div>
@@ -268,7 +268,7 @@
     if (!keys.size) return "";
     return `
       <table class="data-table field-table">
-        <thead><tr><th>Field</th><th>Before</th><th>After</th><th>Approve</th></tr></thead>
+        <thead><tr><th>Field</th><th>Before</th><th>After</th><th></th></tr></thead>
         <tbody>
           ${[...keys]
             .map((k) => {
@@ -280,7 +280,7 @@
                 <td class="mono">${esc(k)}</td>
                 <td class="mono cell-before">${esc(compact(bv))}</td>
                 <td class="mono cell-after">${esc(compact(av))}</td>
-                <td>${approveControls(key, { compact: true })}</td>
+                <td class="col-approve">${approveControls(key)}</td>
               </tr>`;
             })
             .join("")}
@@ -290,13 +290,19 @@
 
   function approveControls(key, opts = {}) {
     const state = getApproval(key);
-    const cls = opts.compact ? "approve-ops compact" : "approve-ops";
+    const label =
+      state === "approved" ? "Approved" : state === "rejected" ? "Rejected" : "Pending";
+    // Always horizontal — never a tall column inside table rows.
     return `
-      <div class="${cls}" data-approve-root="${esc(key)}">
-        <span class="state-chip state-${state}">${state}</span>
-        <button type="button" class="btn-mini approve" data-approve="${esc(key)}" data-to="approved" ${state === "approved" ? "disabled" : ""}>Approve</button>
-        <button type="button" class="btn-mini reject" data-approve="${esc(key)}" data-to="rejected" ${state === "rejected" ? "disabled" : ""}>Reject</button>
-        <button type="button" class="btn-mini ghost" data-approve="${esc(key)}" data-to="pending" ${state === "pending" ? "disabled" : ""}>Reset</button>
+      <div class="approve-ops${opts.inline ? " inline" : ""}" data-approve-root="${esc(key)}" title="Approval: ${label}">
+        <span class="state-chip state-${state}" aria-label="${label}">${
+          state === "approved" ? "OK" : state === "rejected" ? "NO" : "…"
+        }</span>
+        <span class="approve-btns" role="group" aria-label="Set approval">
+          <button type="button" class="btn-icon approve" data-approve="${esc(key)}" data-to="approved" ${state === "approved" ? "disabled" : ""} aria-label="Approve" title="Approve">✓</button>
+          <button type="button" class="btn-icon reject" data-approve="${esc(key)}" data-to="rejected" ${state === "rejected" ? "disabled" : ""} aria-label="Reject" title="Reject">✕</button>
+          <button type="button" class="btn-icon ghost" data-approve="${esc(key)}" data-to="pending" ${state === "pending" ? "disabled" : ""} aria-label="Reset to pending" title="Reset">↺</button>
+        </span>
       </div>`;
   }
 
@@ -431,7 +437,7 @@
               <th>Op</th>
               <th>Table / key</th>
               <th>Before → After</th>
-              <th>Row</th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
@@ -447,7 +453,7 @@
                   ${visualDiff(m.before ?? null, m.after ?? null, "before", "after")}
                   ${fieldDiffRows(m.before, m.after, rowKey)}
                 </td>
-                <td>${approveControls(rowKey, { compact: true })}</td>
+                <td class="col-approve">${approveControls(rowKey)}</td>
               </tr>`;
               })
               .join("")}
@@ -462,7 +468,7 @@
       <div class="table-wrap">
         <table class="data-table">
           <thead>
-            <tr><th>Store</th><th>Op</th><th>Table / key</th><th>Result</th><th>Approve</th></tr>
+            <tr><th>Store</th><th>Op</th><th>Table / key</th><th>Result</th><th></th></tr>
           </thead>
           <tbody>
             ${reads
@@ -473,7 +479,7 @@
                   <td><span class="step-method">${esc(r.op)}</span></td>
                   <td class="mono">${esc(r.target)}</td>
                   <td><pre class="code-block tight">${esc(pretty(r.result))}</pre></td>
-                  <td>${approveControls(key, { compact: true })}</td>
+                  <td class="col-approve">${approveControls(key)}</td>
                 </tr>`;
               })
               .join("")}
@@ -490,7 +496,7 @@
           <td class="mono">${esc(a.path)}</td>
           <td>${esc(a.kind)}</td>
           <td class="mono">${a.expected !== undefined ? esc(compact(a.expected)) : "—"}</td>
-          <td>${approveControls(key, { compact: true })}</td>
+          <td class="col-approve">${approveControls(key)}</td>
         </tr>`;
       })
       .join("");
@@ -503,7 +509,7 @@
           <h5>Assertions</h5>
           ${
             rows
-              ? `<table class="data-table"><thead><tr><th>Path</th><th>Kind</th><th>Expected</th><th>Approve</th></tr></thead><tbody>${rows}</tbody></table>`
+              ? `<table class="data-table"><thead><tr><th>Path</th><th>Kind</th><th>Expected</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
               : `<p class="detail-empty">None</p>`
           }
         </div>
@@ -570,7 +576,7 @@
             <div class="body-diff-block" data-approve-key="${esc(bodyKey)}">
               <div class="inspect-head sub">
                 <h5>Request body ↔ Response body</h5>
-                ${approveControls(bodyKey, { compact: true })}
+                ${approveControls(bodyKey, { inline: true })}
               </div>
               ${visualDiff(s.request?.body ?? null, s.response?.body ?? null, "request body", "response body")}
             </div>
