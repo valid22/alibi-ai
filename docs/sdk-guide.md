@@ -1,10 +1,10 @@
 # Alibi.AI SDK guide
 
+> Docs index: [README.md](./README.md) · [Quickstart](./developer-quickstart.md) · [Architecture](./architecture-mvp.md)
+
 Developer guide for integrating the Alibi SDK as it exists in [valid22/alibi-ai](https://github.com/valid22/alibi-ai) today. This describes **shipped code**, not the full MVP roadmap.
 
 Alibi is a **living contract of API side effects**: the SDK sits in your backend process, scopes work to an inbound request span, and (when wired) records mutations + selective reads via plugins. It does **not** mock your database or replace your staging environment — you bring your own sandbox (BYO staging).
-
-Related: [developer-quickstart.md](./developer-quickstart.md)
 
 ---
 

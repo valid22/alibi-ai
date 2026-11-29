@@ -1,8 +1,8 @@
 # Developer quickstart
 
-Shortest path to run Alibi locally and see a recorded step. Based on the scaffold in [valid22/alibi-ai](https://github.com/valid22/alibi-ai).
+> Docs index: [README.md](./README.md) · [SDK guide](./sdk-guide.md) · [Architecture](./architecture-mvp.md)
 
-For SDK concepts and integration details, see [sdk-guide.md](./sdk-guide.md).
+Shortest path to run Alibi locally and see a recorded step. Based on the scaffold in [valid22/alibi-ai](https://github.com/valid22/alibi-ai).
 
 ---
 
