@@ -1,6 +1,6 @@
 /**
- * Alibi control-plane — case-first connected journey.
- * Cases primary; Record authors; Runs/Baseline support; rich expandable steps.
+ * Alibi control-plane — UX v3
+ * Case-first · tabular SQL/Redis · visual diffs · approve all / per-item
  */
 (() => {
   const PROJECT_ID = "demo-coffee";
@@ -19,12 +19,46 @@
     mode: "new",
   };
 
+  /** @type {Map<string, 'pending' | 'approved' | 'rejected'>} */
+  const approvals = loadApprovals();
+
   const routes = [
     { id: "cases", href: "/", label: "Cases" },
     { id: "record", href: "/record", label: "Record" },
     { id: "baseline", href: "/baseline", label: "Baseline" },
     { id: "runs", href: "/runs", label: "Runs" },
   ];
+
+  function loadApprovals() {
+    try {
+      const raw = sessionStorage.getItem("alibi-approvals");
+      return new Map(raw ? JSON.parse(raw) : []);
+    } catch {
+      return new Map();
+    }
+  }
+
+  function saveApprovals() {
+    sessionStorage.setItem("alibi-approvals", JSON.stringify([...approvals.entries()]));
+  }
+
+  function approvalKey(...parts) {
+    return parts.join("::");
+  }
+
+  function getApproval(key) {
+    return approvals.get(key) || "pending";
+  }
+
+  function setApproval(key, state) {
+    approvals.set(key, state);
+    saveApprovals();
+  }
+
+  function setMany(keys, state) {
+    keys.forEach((k) => approvals.set(k, state));
+    saveApprovals();
+  }
 
   function esc(s) {
     return String(s ?? "")
@@ -35,14 +69,267 @@
   }
 
   function pretty(v) {
-    if (v === undefined) return "—";
+    if (v === undefined) return "";
     if (v === null) return "null";
-    if (typeof v === "string") return esc(v);
+    if (typeof v === "string") return v;
     try {
-      return esc(JSON.stringify(v, null, 2));
+      return JSON.stringify(v, null, 2);
     } catch {
-      return esc(String(v));
+      return String(v);
     }
+  }
+
+  function compact(v) {
+    if (v === undefined || v === null) return "—";
+    if (typeof v === "string") return v;
+    try {
+      return JSON.stringify(v);
+    } catch {
+      return String(v);
+    }
+  }
+
+  function isPlainObject(v) {
+    return v !== null && typeof v === "object" && !Array.isArray(v);
+  }
+
+  function sameValue(a, b) {
+    return JSON.stringify(a) === JSON.stringify(b);
+  }
+
+  /**
+   * Structured JSON diff entries: { path, kind: same|add|del|chg, left, right }
+   */
+  function collectJsonDiff(left, right, path = "$", out = []) {
+    if (sameValue(left, right)) {
+      out.push({ path, kind: "same", left, right });
+      return out;
+    }
+    if (left === undefined) {
+      out.push({ path, kind: "add", left: undefined, right });
+      return out;
+    }
+    if (right === undefined) {
+      out.push({ path, kind: "del", left, right: undefined });
+      return out;
+    }
+    if (Array.isArray(left) && Array.isArray(right)) {
+      const n = Math.max(left.length, right.length);
+      for (let i = 0; i < n; i++) {
+        collectJsonDiff(left[i], right[i], `${path}[${i}]`, out);
+      }
+      return out;
+    }
+    if (isPlainObject(left) && isPlainObject(right)) {
+      const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
+      for (const k of [...keys].sort()) {
+        const child = path === "$" ? k : `${path}.${k}`;
+        if (!(k in left)) out.push({ path: child, kind: "add", left: undefined, right: right[k] });
+        else if (!(k in right)) out.push({ path: child, kind: "del", left: left[k], right: undefined });
+        else if (sameValue(left[k], right[k]))
+          out.push({ path: child, kind: "same", left: left[k], right: right[k] });
+        else if (
+          (isPlainObject(left[k]) && isPlainObject(right[k])) ||
+          (Array.isArray(left[k]) && Array.isArray(right[k]))
+        ) {
+          collectJsonDiff(left[k], right[k], child, out);
+        } else {
+          out.push({ path: child, kind: "chg", left: left[k], right: right[k] });
+        }
+      }
+      return out;
+    }
+    out.push({ path, kind: "chg", left, right });
+    return out;
+  }
+
+  /** LCS-based line diff for pretty JSON side-by-side highlighting. */
+  function lineDiff(leftText, rightText) {
+    const a = leftText ? leftText.split("\n") : [];
+    const b = rightText ? rightText.split("\n") : [];
+    const n = a.length;
+    const m = b.length;
+    const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+    for (let i = n - 1; i >= 0; i--) {
+      for (let j = m - 1; j >= 0; j--) {
+        dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+    const rows = [];
+    let i = 0;
+    let j = 0;
+    while (i < n && j < m) {
+      if (a[i] === b[j]) {
+        rows.push({ kind: "same", left: a[i], right: b[j] });
+        i++;
+        j++;
+      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+        rows.push({ kind: "del", left: a[i], right: "" });
+        i++;
+      } else {
+        rows.push({ kind: "add", left: "", right: b[j] });
+        j++;
+      }
+    }
+    while (i < n) {
+      rows.push({ kind: "del", left: a[i++], right: "" });
+    }
+    while (j < m) {
+      rows.push({ kind: "add", left: "", right: b[j++] });
+    }
+    return rows;
+  }
+
+  /**
+   * Proper JSON diff: structured field table + highlighted side-by-side.
+   * Keeps collapsible raw JSON dumps.
+   */
+  function visualDiff(left, right, leftLabel = "before", rightLabel = "after") {
+    const leftEmpty = left === undefined || left === null || left === "";
+    const rightEmpty = right === undefined || right === null || right === "";
+    if (leftEmpty && rightEmpty) {
+      return `<p class="detail-empty">Empty</p>`;
+    }
+
+    const entries = collectJsonDiff(left, right).filter((e) => e.kind !== "same" || e.path === "$");
+    const changed = entries.filter((e) => e.kind !== "same");
+    const leftText = pretty(left);
+    const rightText = pretty(right);
+    const lines = lineDiff(leftText, rightText);
+
+    const structured =
+      changed.length === 0 && sameValue(left, right)
+        ? `<p class="detail-empty">No differences</p>`
+        : `<div class="table-wrap">
+            <table class="data-table json-diff-table">
+              <thead><tr><th></th><th>Path</th><th>${esc(leftLabel)}</th><th>${esc(rightLabel)}</th></tr></thead>
+              <tbody>
+                ${(changed.length ? changed : entries)
+                  .map((e) => {
+                    const mark =
+                      e.kind === "add" ? "+" : e.kind === "del" ? "−" : e.kind === "chg" ? "~" : "=";
+                    return `<tr class="diff-${e.kind}">
+                      <td class="diff-mark">${mark}</td>
+                      <td class="mono path">${esc(e.path)}</td>
+                      <td class="mono cell-before">${e.left === undefined ? "" : esc(compact(e.left))}</td>
+                      <td class="mono cell-after">${e.right === undefined ? "" : esc(compact(e.right))}</td>
+                    </tr>`;
+                  })
+                  .join("")}
+              </tbody>
+            </table>
+          </div>`;
+
+    const sideBySide = `
+      <div class="diff-panel">
+        <div class="diff-head">
+          <span>${esc(leftLabel)}</span>
+          <span>${esc(rightLabel)}</span>
+        </div>
+        <div class="diff-body">
+          ${lines
+            .map(
+              (r) => `
+            <div class="diff-row diff-${r.kind === "same" ? "same" : r.kind === "del" ? "del" : r.kind === "add" ? "add" : "chg"}">
+              <div class="diff-cell left">${esc(r.left)}</div>
+              <div class="diff-cell right">${esc(r.right)}</div>
+            </div>`,
+            )
+            .join("")}
+        </div>
+      </div>`;
+
+    return `
+      <div class="json-diff">
+        <div class="json-diff-tabs" role="tablist">
+          <button type="button" class="diff-tab active" data-diff-tab="fields">Field diff</button>
+          <button type="button" class="diff-tab" data-diff-tab="side">Side-by-side</button>
+          <button type="button" class="diff-tab" data-diff-tab="raw">Raw JSON</button>
+        </div>
+        <div class="diff-pane active" data-diff-pane="fields">${structured}</div>
+        <div class="diff-pane" data-diff-pane="side">${sideBySide}</div>
+        <div class="diff-pane" data-diff-pane="raw">
+          <div class="obs-diff raw-dumps">
+            <div><span class="diff-label">${esc(leftLabel)}</span><pre class="code-block">${esc(leftText || "null")}</pre></div>
+            <div><span class="diff-label">${esc(rightLabel)}</span><pre class="code-block">${esc(rightText || "null")}</pre></div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function fieldDiffRows(before, after, baseKey) {
+    const b = before && typeof before === "object" && !Array.isArray(before) ? before : null;
+    const a = after && typeof after === "object" && !Array.isArray(after) ? after : null;
+    if (!b && !a) return "";
+    const keys = new Set([
+      ...Object.keys(b || {}),
+      ...Object.keys(a || {}),
+    ]);
+    if (!keys.size) return "";
+    return `
+      <table class="data-table field-table">
+        <thead><tr><th>Field</th><th>Before</th><th>After</th><th>Approve</th></tr></thead>
+        <tbody>
+          ${[...keys]
+            .map((k) => {
+              const key = approvalKey(baseKey, "field", k);
+              const bv = b ? b[k] : undefined;
+              const av = a ? a[k] : undefined;
+              const changed = JSON.stringify(bv) !== JSON.stringify(av);
+              return `<tr class="${changed ? "row-changed" : ""}" data-approve-key="${esc(key)}">
+                <td class="mono">${esc(k)}</td>
+                <td class="mono cell-before">${esc(compact(bv))}</td>
+                <td class="mono cell-after">${esc(compact(av))}</td>
+                <td>${approveControls(key, { compact: true })}</td>
+              </tr>`;
+            })
+            .join("")}
+        </tbody>
+      </table>`;
+  }
+
+  function approveControls(key, opts = {}) {
+    const state = getApproval(key);
+    const cls = opts.compact ? "approve-ops compact" : "approve-ops";
+    return `
+      <div class="${cls}" data-approve-root="${esc(key)}">
+        <span class="state-chip state-${state}">${state}</span>
+        <button type="button" class="btn-mini approve" data-approve="${esc(key)}" data-to="approved" ${state === "approved" ? "disabled" : ""}>Approve</button>
+        <button type="button" class="btn-mini reject" data-approve="${esc(key)}" data-to="rejected" ${state === "rejected" ? "disabled" : ""}>Reject</button>
+        <button type="button" class="btn-mini ghost" data-approve="${esc(key)}" data-to="pending" ${state === "pending" ? "disabled" : ""}>Reset</button>
+      </div>`;
+  }
+
+  function collectStepKeys(caseId, step) {
+    const keys = [];
+    (step.mutations || []).forEach((m, i) => {
+      const rowKey = approvalKey(caseId, step.id, "mut", i);
+      keys.push(rowKey);
+      const before = m.before && typeof m.before === "object" ? m.before : {};
+      const after = m.after && typeof m.after === "object" ? m.after : {};
+      new Set([...Object.keys(before), ...Object.keys(after)]).forEach((f) => {
+        keys.push(approvalKey(rowKey, "field", f));
+      });
+    });
+    (step.reads || []).forEach((_, i) => keys.push(approvalKey(caseId, step.id, "read", i)));
+    (step.assertions || []).forEach((a) =>
+      keys.push(approvalKey(caseId, step.id, "assert", a.id || a.path)),
+    );
+    keys.push(approvalKey(caseId, step.id, "body"));
+    return keys;
+  }
+
+  function approvalSummary(keys) {
+    let pending = 0,
+      approved = 0,
+      rejected = 0;
+    keys.forEach((k) => {
+      const s = getApproval(k);
+      if (s === "approved") approved++;
+      else if (s === "rejected") rejected++;
+      else pending++;
+    });
+    return { pending, approved, rejected, total: keys.length };
   }
 
   async function api(path, opts) {
@@ -67,20 +354,14 @@
       };
     }
     if (parts[0] === "runs") {
-      return {
-        name: "runs",
-        runId: parts[1],
-        caseId: q.get("caseId") || undefined,
-      };
+      return { name: "runs", runId: parts[1], caseId: q.get("caseId") || undefined };
     }
     if (parts[0] === "cases" && parts[1]) return { name: "case", caseId: parts[1] };
     return { name: "cases" };
   }
 
   function go(path) {
-    if (location.pathname + location.search !== path) {
-      history.pushState({}, "", path);
-    }
+    if (location.pathname + location.search !== path) history.pushState({}, "", path);
     render();
   }
 
@@ -95,15 +376,13 @@
         return `<a href="${r.href}" data-link class="${isActive ? "active" : ""}">${r.label}</a>`;
       })
       .join("");
-
     if (crumbEl) {
       crumbEl.innerHTML = (crumbs || [])
         .map((c, i) => {
           const sep = i ? `<span class="crumb-sep">/</span>` : "";
-          if (c.href) {
-            return `${sep}<a data-link href="${esc(c.href)}">${esc(c.label)}</a>`;
-          }
-          return `${sep}<span class="crumb-current">${esc(c.label)}</span>`;
+          return c.href
+            ? `${sep}<a data-link href="${esc(c.href)}">${esc(c.label)}</a>`
+            : `${sep}<span class="crumb-current">${esc(c.label)}</span>`;
         })
         .join("");
     }
@@ -127,122 +406,194 @@
     }
   }
 
-  function headersBlock(headers) {
+  function headersTable(headers) {
     if (!headers || !Object.keys(headers).length) {
-      return `<p class="detail-empty">No headers captured</p>`;
+      return `<p class="detail-empty">No headers</p>`;
     }
-    return `<dl class="kv dense">${Object.entries(headers)
-      .map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`)
-      .join("")}</dl>`;
+    return `<table class="data-table">
+      <thead><tr><th>Header</th><th>Value</th></tr></thead>
+      <tbody>
+        ${Object.entries(headers)
+          .map(([k, v]) => `<tr><td class="mono">${esc(k)}</td><td class="mono">${esc(v)}</td></tr>`)
+          .join("")}
+      </tbody>
+    </table>`;
   }
 
-  function observationList(items, kind) {
-    if (!items || !items.length) {
-      return `<p class="detail-empty">No ${kind}</p>`;
-    }
-    return items
-      .map((m) => {
-        const hasBefore = Object.prototype.hasOwnProperty.call(m, "before");
-        const hasAfter = Object.prototype.hasOwnProperty.call(m, "after");
-        const hasResult = Object.prototype.hasOwnProperty.call(m, "result");
-        return `
-        <div class="obs">
-          <div class="obs-head">
-            <span class="tag">${esc(m.plugin)}</span>
-            <span class="step-method">${esc(m.op)}</span>
-            <span class="obs-target">${esc(m.target)}</span>
-          </div>
-          ${
-            kind === "mutations"
-              ? `<div class="obs-diff">
-                  <div><span class="diff-label">before</span><pre>${pretty(hasBefore ? m.before : null)}</pre></div>
-                  <div><span class="diff-label">after</span><pre>${pretty(hasAfter ? m.after : null)}</pre></div>
-                </div>`
-              : `<div class="obs-result"><span class="diff-label">result</span><pre>${pretty(hasResult ? m.result : undefined)}</pre></div>`
-          }
-        </div>`;
+  function mutationsTable(mutations, caseId, stepId) {
+    if (!mutations?.length) return `<p class="detail-empty">No mutations in this span</p>`;
+    return `
+      <div class="table-wrap">
+        <table class="data-table mut-table">
+          <thead>
+            <tr>
+              <th>Store</th>
+              <th>Op</th>
+              <th>Table / key</th>
+              <th>Before → After</th>
+              <th>Row</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${mutations
+              .map((m, i) => {
+                const rowKey = approvalKey(caseId || "session", stepId, "mut", i);
+                return `
+              <tr class="mut-row" data-approve-key="${esc(rowKey)}">
+                <td><span class="tag">${esc(m.plugin)}</span></td>
+                <td><span class="step-method">${esc(m.op)}</span></td>
+                <td class="mono">${esc(m.target)}</td>
+                <td class="diff-cell-stack">
+                  ${visualDiff(m.before ?? null, m.after ?? null, "before", "after")}
+                  ${fieldDiffRows(m.before, m.after, rowKey)}
+                </td>
+                <td>${approveControls(rowKey, { compact: true })}</td>
+              </tr>`;
+              })
+              .join("")}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  function readsTable(reads, caseId, stepId) {
+    if (!reads?.length) return `<p class="detail-empty">No in-span reads</p>`;
+    return `
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th>Store</th><th>Op</th><th>Table / key</th><th>Result</th><th>Approve</th></tr>
+          </thead>
+          <tbody>
+            ${reads
+              .map((r, i) => {
+                const key = approvalKey(caseId || "session", stepId, "read", i);
+                return `<tr data-approve-key="${esc(key)}">
+                  <td><span class="tag">${esc(r.plugin)}</span></td>
+                  <td><span class="step-method">${esc(r.op)}</span></td>
+                  <td class="mono">${esc(r.target)}</td>
+                  <td><pre class="code-block tight">${esc(pretty(r.result))}</pre></td>
+                  <td>${approveControls(key, { compact: true })}</td>
+                </tr>`;
+              })
+              .join("")}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  function assertionsTable(assertions, ignores, caseId, stepId) {
+    const rows = (assertions || [])
+      .map((a) => {
+        const key = approvalKey(caseId, stepId, "assert", a.id || a.path);
+        return `<tr data-approve-key="${esc(key)}">
+          <td class="mono">${esc(a.path)}</td>
+          <td>${esc(a.kind)}</td>
+          <td class="mono">${a.expected !== undefined ? esc(compact(a.expected)) : "—"}</td>
+          <td>${approveControls(key, { compact: true })}</td>
+        </tr>`;
       })
       .join("");
-  }
-
-  function assertList(assertions, ignores) {
-    const a = (assertions || [])
-      .map(
-        (x) =>
-          `<li><code>${esc(x.path)}</code> · ${esc(x.kind)}${x.expected !== undefined ? ` · expected <code>${pretty(x.expected)}</code>` : ""}</li>`,
-      )
-      .join("");
-    const i = (ignores || [])
-      .map(
-        (x) =>
-          `<li><code>${esc(x.path)}</code>${x.reason ? ` · ${esc(x.reason)}` : ""}</li>`,
-      )
+    const ign = (ignores || [])
+      .map((x) => `<tr><td class="mono">${esc(x.path)}</td><td colspan="3">${esc(x.reason || "ignored")}</td></tr>`)
       .join("");
     return `
       <div class="assert-grid">
         <div>
           <h5>Assertions</h5>
-          ${a ? `<ul class="plain">${a}</ul>` : `<p class="detail-empty">None</p>`}
+          ${
+            rows
+              ? `<table class="data-table"><thead><tr><th>Path</th><th>Kind</th><th>Expected</th><th>Approve</th></tr></thead><tbody>${rows}</tbody></table>`
+              : `<p class="detail-empty">None</p>`
+          }
         </div>
         <div>
           <h5>Ignore rules</h5>
-          ${i ? `<ul class="plain">${i}</ul>` : `<p class="detail-empty">None</p>`}
+          ${
+            ign
+              ? `<table class="data-table"><thead><tr><th>Path</th><th>Reason</th></tr></thead><tbody>${ign}</tbody></table>`
+              : `<p class="detail-empty">None</p>`
+          }
         </div>
       </div>`;
   }
 
   function renderStepCards(steps, opts = {}) {
     if (!steps.length) return null;
+    const caseId = opts.caseId || "session";
     return steps
       .map((s, idx) => {
         const open = opts.openFirst && idx === 0 ? "open" : "";
         const status = s.response?.status;
+        const keys = collectStepKeys(caseId, s);
+        const sum = approvalSummary(keys);
+        const bodyKey = approvalKey(caseId, s.id, "body");
         return `
-      <details class="step" ${open}>
+      <details class="step step-inspect" data-step-id="${esc(s.id)}" ${open}>
         <summary>
           <span class="step-summary">
-            <span class="step-line">
+            <span class="api-call">
               <span class="step-method">${esc(s.request.method)}</span>
               <span class="step-path">${esc(s.request.path)}</span>
               ${status != null ? `<span class="status-badge">${esc(status)}</span>` : ""}
             </span>
-            <span class="step-meta">#${s.order} · mut ${(s.mutations || []).length} · read ${(s.reads || []).length}${(s.assertions || []).length ? ` · ${s.assertions.length} asserts` : ""}</span>
+            <span class="step-meta">
+              #${s.order}
+              · ${(s.mutations || []).length} mut
+              · ${(s.reads || []).length} read
+              · <span class="state-chip state-pending">${sum.pending} pending</span>
+              <span class="state-chip state-approved">${sum.approved} ok</span>
+              ${sum.rejected ? `<span class="state-chip state-rejected">${sum.rejected} rejected</span>` : ""}
+            </span>
           </span>
           <span class="step-chev" aria-hidden="true"></span>
         </summary>
         <div class="step-detail">
-          <div class="detail-grid">
-            <section>
-              <h4>Request</h4>
+          <div class="step-toolbar">
+            <button type="button" class="btn btn-ghost btn-sm" data-approve-all-step="${esc(caseId)}|${esc(s.id)}">Approve all in step</button>
+            <span class="stub-note" style="margin:0">Stubbed — local approval state only</span>
+          </div>
+
+          <section class="inspect-block">
+            <div class="inspect-head">
+              <h4>1 · API call</h4>
+            </div>
+            <div class="api-summary">
               <dl class="kv dense">
                 <dt>Method</dt><dd>${esc(s.request.method)}</dd>
                 <dt>Path</dt><dd class="mono">${esc(s.request.path)}</dd>
+                <dt>Status</dt><dd>${status != null ? esc(status) : "—"}</dd>
               </dl>
               <h5>Headers</h5>
-              ${headersBlock(s.request.headers)}
-              <h5>Body</h5>
-              <pre class="code-block">${pretty(s.request.body)}</pre>
-            </section>
-            <section>
-              <h4>Response</h4>
-              ${
-                s.response
-                  ? `<dl class="kv dense"><dt>Status</dt><dd>${esc(s.response.status)}</dd></dl>
-                     <h5>Body</h5>
-                     <pre class="code-block">${pretty(s.response.body)}</pre>`
-                  : `<p class="detail-empty">No response captured</p>`
-              }
-            </section>
-          </div>
-          <section class="detail-section">
-            <h4>SQL / Redis mutations</h4>
-            ${observationList(s.mutations, "mutations")}
+              ${headersTable(s.request.headers)}
+            </div>
+            <div class="body-diff-block" data-approve-key="${esc(bodyKey)}">
+              <div class="inspect-head sub">
+                <h5>Request body ↔ Response body</h5>
+                ${approveControls(bodyKey, { compact: true })}
+              </div>
+              ${visualDiff(s.request?.body ?? null, s.response?.body ?? null, "request body", "response body")}
+            </div>
           </section>
-          <section class="detail-section">
-            <h4>In-span reads</h4>
-            ${observationList(s.reads, "reads")}
+
+          <section class="inspect-block">
+            <div class="inspect-head"><h4>2 · SQL / Redis mutations</h4></div>
+            ${mutationsTable(s.mutations, caseId, s.id)}
           </section>
-          ${opts.showAsserts ? `<section class="detail-section">${assertList(s.assertions, s.ignoreRules)}</section>` : ""}
+
+          <section class="inspect-block">
+            <div class="inspect-head"><h4>3 · In-span reads</h4></div>
+            ${readsTable(s.reads, caseId, s.id)}
+          </section>
+
+          ${
+            opts.showAsserts
+              ? `<section class="inspect-block">
+                  <div class="inspect-head"><h4>4 · Assertions</h4></div>
+                  ${assertionsTable(s.assertions, s.ignoreRules, caseId, s.id)}
+                </section>`
+              : ""
+          }
         </div>
       </details>`;
       })
@@ -253,6 +604,7 @@
     const cards = renderStepCards(steps, {
       showAsserts: emptyKind === "case" || opts.showAsserts,
       openFirst: opts.openFirst,
+      caseId: opts.caseId,
     });
     if (cards) return cards;
     if (emptyKind === "case") {
@@ -263,21 +615,63 @@
       </div>`;
     }
     if (status === "recording") {
-      return `<div class="empty-card quiet">
-        <strong>Listening for inbound APIs.</strong>
-        <p>Drive staging with <code>x-alibi-sandbox</code> — each call becomes an expandable step.</p>
-      </div>`;
+      return `<div class="empty-card quiet"><strong>Listening.</strong><p>Inbound APIs appear as inspectable steps with tables and diffs.</p></div>`;
     }
     if (status === "stopped") {
-      return `<div class="empty-card">
-        <strong>Recording stopped.</strong>
-        <p>Save as a case when wired, or start again to capture steps.</p>
-      </div>`;
+      return `<div class="empty-card"><strong>Recording stopped.</strong><p>Save as a case when wired, or start again.</p></div>`;
     }
-    return `<div class="empty-card quiet">
-      <strong>Author a case.</strong>
-      <p>Start recording, exercise the API, then save the path as a living contract.</p>
-    </div>`;
+    return `<div class="empty-card quiet"><strong>Author a case.</strong><p>Start recording to capture side-effect contracts.</p></div>`;
+  }
+
+  function bindDiffTabs(root) {
+    root.querySelectorAll(".json-diff").forEach((box) => {
+      box.querySelectorAll("[data-diff-tab]").forEach((tab) => {
+        tab.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const name = tab.getAttribute("data-diff-tab");
+          box.querySelectorAll("[data-diff-tab]").forEach((t) => t.classList.toggle("active", t === tab));
+          box.querySelectorAll("[data-diff-pane]").forEach((p) => {
+            p.classList.toggle("active", p.getAttribute("data-diff-pane") === name);
+          });
+        });
+      });
+    });
+  }
+
+  function bindApprovalClicks(root, caseId, steps) {
+    bindDiffTabs(root);
+    root.querySelectorAll("[data-approve]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const key = btn.getAttribute("data-approve");
+        const to = btn.getAttribute("data-to");
+        if (!key || !to) return;
+        setApproval(key, to);
+        render();
+      });
+    });
+    root.querySelectorAll("[data-approve-all-step]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        const [cid, sid] = (btn.getAttribute("data-approve-all-step") || "").split("|");
+        const step = (steps || []).find((s) => s.id === sid);
+        if (!step) return;
+        setMany(collectStepKeys(cid, step), "approved");
+        render();
+      });
+    });
+    const allBtn = root.querySelector("[data-approve-all-case]");
+    if (allBtn) {
+      allBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        const keys = [];
+        (steps || []).forEach((s) => keys.push(...collectStepKeys(caseId, s)));
+        setMany(keys, "approved");
+        render();
+      });
+    }
   }
 
   async function renderCasesHome() {
@@ -289,28 +683,23 @@
     ]);
     const p = projects[0];
     const active = baselines.find((b) => b.id === p.activeBaselineId);
-    const suiteName = (id) => suites.find((s) => s.id === id)?.name || "suite";
-
     const bySuite = new Map();
     for (const s of suites) bySuite.set(s.id, []);
     for (const c of cases) {
       if (!bySuite.has(c.suiteId)) bySuite.set(c.suiteId, []);
       bySuite.get(c.suiteId).push(c);
     }
-
     setChrome("cases", [
       { label: "Workspace", href: "/" },
       { label: p?.name || PROJECT_ID },
       { label: "Cases" },
     ]);
-
     appEl.innerHTML = `
       <section class="view hero">
         <p class="brand-hero">Alibi<em>.AI</em></p>
         <h2>Your test cases</h2>
-        <p>Living contracts of API side effects. Open a case for its step timeline, record to author, run to verify-live.</p>
+        <p>Living contracts of API side effects — inspect steps as tables and diffs, approve drift field by field.</p>
       </section>
-
       <div class="home-toolbar">
         <div class="project-context">
           <span class="label">Project</span>
@@ -322,13 +711,12 @@
           <a class="btn btn-primary" data-link href="/record">Record new case</a>
         </div>
       </div>
-
       ${[...bySuite.entries()]
         .map(([suiteId, suiteCases]) => {
           const suite = suites.find((s) => s.id === suiteId);
           return `
         <div class="section-head">
-          <h3>Suite · ${esc(suite?.name || suiteName(suiteId))}</h3>
+          <h3>Suite · ${esc(suite?.name || "suite")}</h3>
           <div class="section-actions">
             <span class="meta">${suiteCases.length} case${suiteCases.length === 1 ? "" : "s"}</span>
             <a data-link href="/record?suiteId=${esc(suiteId)}">Record in suite</a>
@@ -344,9 +732,7 @@
               <div>
                 <strong>${esc(c.name)}</strong>
                 <div class="meta">v${c.caseVersion} · baseline v${c.baselineVersion}${c.owner ? ` · ${esc(c.owner)}` : ""}</div>
-                <div class="case-tags">${(c.tags || [])
-                  .map((t) => `<span class="tag">${esc(t)}</span>`)
-                  .join("")}</div>
+                <div class="case-tags">${(c.tags || []).map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div>
               </div>
               <div class="case-row-aside">
                 <span class="step-count">${(c.steps || []).length} steps</span>
@@ -355,11 +741,8 @@
             </a>`,
                   )
                   .join("")
-              : `<div class="empty-card">
-                  <strong>No cases in this suite.</strong>
-                  <p>Record a path to create the first living contract here.</p>
-                  <a class="btn btn-primary" data-link href="/record?suiteId=${esc(suiteId)}">Record new case</a>
-                </div>`
+              : `<div class="empty-card"><strong>No cases.</strong><p>Record a path to create one.</p>
+                  <a class="btn btn-primary" data-link href="/record?suiteId=${esc(suiteId)}">Record new case</a></div>`
           }
         </div>`;
         })
@@ -376,8 +759,10 @@
     ]);
     const suite = suites.find((s) => s.id === c.suiteId);
     const caseRuns = runs.filter((r) => r.caseId === caseId);
-    const failed = caseRuns.find((r) => r.status === "failed");
     const recordHref = `/record?caseId=${encodeURIComponent(c.id)}&suiteId=${encodeURIComponent(c.suiteId)}`;
+    const allKeys = [];
+    (c.steps || []).forEach((s) => allKeys.push(...collectStepKeys(c.id, s)));
+    const sum = approvalSummary(allKeys);
 
     setChrome("case", [
       { label: project.name, href: "/" },
@@ -400,16 +785,20 @@
           <div class="case-tags" style="margin:0.85rem 0">
             ${(c.tags || []).map((t) => `<span class="tag">${esc(t)}</span>`).join("")}
           </div>
-          <div class="btn-row stacked">
-            <a class="btn btn-primary" data-link href="/runs?caseId=${esc(c.id)}${failed ? "" : ""}">Run verify-live</a>
-            <a class="btn btn-ghost" data-link href="${esc(recordHref)}">Re-record · author</a>
-            <button class="btn btn-ghost" type="button" disabled title="TODO">Approve golden</button>
+          <div class="approval-summary">
+            <span class="state-chip state-pending">${sum.pending} pending</span>
+            <span class="state-chip state-approved">${sum.approved} approved</span>
+            <span class="state-chip state-rejected">${sum.rejected} rejected</span>
           </div>
-          <p class="stub-note">Verify-live execution is stubbed — opens runs for this case. Approve wiring TODO.</p>
+          <div class="btn-row stacked">
+            <button type="button" class="btn btn-primary" data-approve-all-case>Approve all</button>
+            <a class="btn btn-ghost" data-link href="/runs?caseId=${esc(c.id)}">Run verify-live</a>
+            <a class="btn btn-ghost" data-link href="${esc(recordHref)}">Re-record · author</a>
+          </div>
+          <p class="stub-note">Approve is UI-local for now (sessionStorage). Backend wiring TODO.</p>
           ${
             caseRuns.length
-              ? `<div class="side-runs">
-                  <div class="label">Recent runs</div>
+              ? `<div class="side-runs"><div class="label">Recent runs</div>
                   ${caseRuns
                     .slice(0, 3)
                     .map(
@@ -418,25 +807,23 @@
                     )
                     .join("")}
                 </div>`
-              : `<div class="empty-card quiet small">
-                  <strong>No runs yet.</strong>
-                  <p>Verify-live against this case to surface drift.</p>
-                </div>`
+              : `<div class="empty-card quiet small"><strong>No runs yet.</strong><p>Verify-live to surface drift.</p></div>`
           }
         </aside>
         <div class="case-hero">
           <div class="record-hero-head">
             <div>
-              <h2 class="timeline-heading">Step timeline</h2>
-              <p>Expand a step for full request/response and SQL/Redis mutations &amp; reads.</p>
+              <h2 class="timeline-heading">Step inspection</h2>
+              <p>API summary → SQL/Redis tables → body &amp; state diffs. Approve the whole step or individual rows/fields.</p>
             </div>
             <a data-link href="/">All cases</a>
           </div>
-          <div class="timeline">
-            ${timelineHtml("idle", c.steps || [], "case", { recordHref, openFirst: true })}
+          <div class="timeline" id="case-timeline">
+            ${timelineHtml("idle", c.steps || [], "case", { recordHref, openFirst: true, caseId: c.id })}
           </div>
         </div>
       </section>`;
+    bindApprovalClicks(appEl, c.id, c.steps || []);
   }
 
   async function renderBaseline() {
@@ -447,18 +834,13 @@
     ]);
     const active = baselines.find((b) => b.id === project.activeBaselineId) || baselines[0];
     const pinned = cases.filter((c) => c.baselineVersion === active?.version);
-
-    setChrome("baseline", [
-      { label: project.name, href: "/" },
-      { label: "Baseline" },
-    ]);
-
+    setChrome("baseline", [{ label: project.name, href: "/" }, { label: "Baseline" }]);
     appEl.innerHTML = `
       <section class="view">
         <div class="journey-banner">
           <div>
             <strong>Project context for cases</strong>
-            <p>Cases pin a baseline version. Restore before verify-live — not shared human staging.</p>
+            <p>Cases pin a baseline version. Restore before verify-live.</p>
           </div>
           <a class="btn btn-ghost" data-link href="/">Browse cases</a>
         </div>
@@ -471,24 +853,16 @@
             <dt>Redis ref</dt><dd>${esc(active?.storageRefs?.redis || "—")}</dd>
           </dl>
           <div class="btn-row">
-            <button class="btn btn-primary" type="button" disabled title="TODO">Capture</button>
-            <button class="btn btn-ghost" type="button" disabled title="TODO">Restore sandbox</button>
+            <button class="btn btn-primary" type="button" disabled>Capture</button>
+            <button class="btn btn-ghost" type="button" disabled>Restore sandbox</button>
           </div>
-          <p class="stub-note">Capture / restore wiring is stubbed.</p>
         </div>
         ${
           pinned.length
-            ? `<div class="panel">
-                <h3>Cases on this baseline</h3>
+            ? `<div class="panel"><h3>Cases on this baseline</h3>
                 <div class="case-list tight">
-                  ${pinned
-                    .map(
-                      (c) =>
-                        `<a class="case-row compact" data-link href="/cases/${esc(c.id)}"><strong>${esc(c.name)}</strong><span class="step-count">${(c.steps || []).length} steps</span></a>`,
-                    )
-                    .join("")}
-                </div>
-              </div>`
+                  ${pinned.map((c) => `<a class="case-row compact" data-link href="/cases/${esc(c.id)}"><strong>${esc(c.name)}</strong><span class="step-count">${(c.steps || []).length} steps</span></a>`).join("")}
+                </div></div>`
             : ""
         }
         <div class="panel">
@@ -496,11 +870,8 @@
           <ul class="baseline-versions">
             ${baselines
               .map(
-                (b) => `
-              <li>
-                <span>v${b.version} · ${esc(b.label || "unnamed")}</span>
-                ${b.id === project.activeBaselineId ? '<span class="tag">Active</span>' : '<span class="tag muted">Stored</span>'}
-              </li>`,
+                (b) => `<li><span>v${b.version} · ${esc(b.label || "unnamed")}</span>
+                ${b.id === project.activeBaselineId ? '<span class="tag">Active</span>' : '<span class="tag muted">Stored</span>'}</li>`,
               )
               .join("")}
           </ul>
@@ -513,7 +884,6 @@
     const stopBtn = document.getElementById("stop");
     const statusEl = document.getElementById("rec-status");
     const timeline = document.getElementById("timeline");
-
     const paint = (status, steps) => {
       statusEl.className = "status-chip" + (status === "recording" ? " recording" : "");
       statusEl.innerHTML = `<span class="dot"></span><span>${
@@ -521,18 +891,20 @@
           ? `Session ${esc(recordState.sessionId.slice(0, 8))} · ${esc(status)}`
           : "Idle · ready to author"
       }</span>`;
-      timeline.innerHTML = timelineHtml(status, steps || [], "record", { openFirst: true });
+      timeline.innerHTML = timelineHtml(status, steps || [], "record", {
+        openFirst: true,
+        caseId: recordState.caseId || "session",
+      });
+      bindDiffTabs(timeline);
       startBtn.disabled = status === "recording";
       stopBtn.disabled = status !== "recording";
     };
-
     const refresh = async () => {
       if (!recordState.sessionId) return;
       const data = await api("/sessions/" + recordState.sessionId);
       recordState.lastSteps = data.steps || [];
       paint(data.status, recordState.lastSteps);
     };
-
     startBtn.onclick = async () => {
       const body = recordState.suiteId ? JSON.stringify({ suiteId: recordState.suiteId }) : "{}";
       const data = await api(`/projects/${PROJECT_ID}/sessions`, {
@@ -547,14 +919,12 @@
       stopPoll();
       recordState.poll = window.setInterval(refresh, 1000);
     };
-
     stopBtn.onclick = async () => {
       if (!recordState.sessionId) return;
       await api("/sessions/" + recordState.sessionId + "/stop", { method: "POST" });
       stopPoll();
       await refresh();
     };
-
     if (recordState.sessionId) {
       api("/sessions/" + recordState.sessionId).then((data) => {
         paint(data.status, data.steps || []);
@@ -562,9 +932,7 @@
           recordState.poll = window.setInterval(refresh, 1000);
         }
       });
-    } else {
-      paint("idle", []);
-    }
+    } else paint("idle", []);
   }
 
   async function renderRecord(route) {
@@ -573,7 +941,6 @@
       api(`/projects/${PROJECT_ID}/suites`),
       api(`/projects/${PROJECT_ID}/cases`),
     ]);
-
     if (route.suiteId) recordState.suiteId = route.suiteId;
     if (route.caseId) {
       recordState.caseId = route.caseId;
@@ -585,25 +952,17 @@
       recordState.mode = "new";
     }
     if (!recordState.suiteId && suites[0]) recordState.suiteId = suites[0].id;
-
-    const targetCase = recordState.caseId
-      ? cases.find((c) => c.id === recordState.caseId)
-      : null;
-
+    const targetCase = recordState.caseId ? cases.find((c) => c.id === recordState.caseId) : null;
     setChrome("record", [
       { label: project.name, href: "/" },
       ...(targetCase
         ? [
-            {
-              label: suites.find((s) => s.id === targetCase.suiteId)?.name || "suite",
-              href: "/",
-            },
+            { label: suites.find((s) => s.id === targetCase.suiteId)?.name || "suite", href: "/" },
             { label: targetCase.name, href: `/cases/${targetCase.id}` },
             { label: "Re-record" },
           ]
         : [{ label: "Record new case" }]),
     ]);
-
     appEl.innerHTML = `
       <section class="view record-layout">
         <aside class="record-side">
@@ -611,22 +970,14 @@
           <p class="project-name">${esc(project.name)}</p>
           ${
             targetCase
-              ? `<div class="target-case">
-                  <span class="label">Case</span>
-                  <a data-link href="/cases/${esc(targetCase.id)}">${esc(targetCase.name)}</a>
-                  <p class="stub-note" style="margin-top:0.35rem">Recording replaces the path when save is wired.</p>
-                </div>`
+              ? `<div class="target-case"><span class="label">Case</span>
+                  <a data-link href="/cases/${esc(targetCase.id)}">${esc(targetCase.name)}</a></div>`
               : `<p class="stub-note" style="margin-top:0">New case in the selected suite.</p>`
           }
           <label class="field">
             <span class="label">Suite</span>
             <select id="suite-select" ${targetCase ? "disabled" : ""}>
-              ${suites
-                .map(
-                  (s) =>
-                    `<option value="${esc(s.id)}" ${s.id === recordState.suiteId ? "selected" : ""}>${esc(s.name)}</option>`,
-                )
-                .join("")}
+              ${suites.map((s) => `<option value="${esc(s.id)}" ${s.id === recordState.suiteId ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
             </select>
           </label>
           <div id="rec-status" class="status-chip"><span class="dot"></span><span>Idle</span></div>
@@ -634,27 +985,19 @@
             <button class="btn btn-primary" id="start" type="button">Start</button>
             <button class="btn btn-ghost" id="stop" type="button" disabled>Stop</button>
           </div>
-          <button class="btn btn-ghost" type="button" disabled title="TODO" style="margin-top:0.55rem;width:100%">
-            ${targetCase ? "Save as new case version" : "Save as case"}
-          </button>
-          <p class="stub-note">Mark traffic with <code>x-alibi-sandbox</code>. Expand steps for full API + mutation detail.</p>
-          <p class="stub-note">${
-            targetCase
-              ? `<a data-link href="/cases/${esc(targetCase.id)}">Back to case</a>`
-              : `<a data-link href="/">Browse cases</a>`
-          }</p>
+          <button class="btn btn-ghost" type="button" disabled style="margin-top:0.55rem;width:100%">Save as case</button>
+          <p class="stub-note">${targetCase ? `<a data-link href="/cases/${esc(targetCase.id)}">Back to case</a>` : `<a data-link href="/">Browse cases</a>`}</p>
         </aside>
         <div class="record-hero">
           <div class="record-hero-head">
             <div>
               <h1>Recording timeline</h1>
-              <p>Captured steps become the case contract — open each for headers, body, and SQL/Redis diffs.</p>
+              <p>Captured steps use the same table + diff inspection as cases.</p>
             </div>
           </div>
           <div id="timeline" class="timeline"></div>
         </div>
       </section>`;
-
     const select = document.getElementById("suite-select");
     if (select && !select.disabled) {
       select.onchange = (e) => {
@@ -700,10 +1043,10 @@
               .map((sr, i) => {
                 const step = c?.steps?.find((s) => s.id === sr.stepId);
                 return `
-              <details class="step run-step" ${!sr.passed ? "open" : ""}>
+              <details class="step step-inspect" ${!sr.passed ? "open" : ""}>
                 <summary>
                   <span class="step-summary">
-                    <span class="step-line">
+                    <span class="api-call">
                       <span class="tag ${sr.passed ? "" : "fail"}">${sr.passed ? "pass" : "fail"}</span>
                       ${
                         step
@@ -718,28 +1061,27 @@
                   ${(sr.diffs || [])
                     .map(
                       (d) => `
-                    <div class="diff-block">
-                      <strong>${esc(d.plugin)} · ${esc(d.target)}</strong>
-                      <div>${esc(d.message)}</div>
-                      <div class="obs-diff" style="margin-top:0.5rem">
-                        <div><span class="diff-label">expected</span><pre>${pretty(d.expected)}</pre></div>
-                        <div><span class="diff-label">actual</span><pre>${pretty(d.actual)}</pre></div>
-                      </div>
+                    <div class="inspect-block">
+                      <div class="inspect-head"><h4>${esc(d.plugin)} · ${esc(d.target)}</h4></div>
+                      <p class="lede" style="margin-bottom:0.5rem">${esc(d.message)}</p>
+                      ${visualDiff(d.expected, d.actual, "expected", "actual")}
                     </div>`,
                     )
                     .join("") || `<p class="detail-empty">No diffs</p>`}
                   ${
                     step
-                      ? `<section class="detail-section"><h4>Case step mutations</h4>${observationList(step.mutations, "mutations")}</section>`
+                      ? `<section class="inspect-block"><div class="inspect-head"><h4>Case mutations (reference)</h4></div>
+                          ${mutationsTable(step.mutations, c.id, step.id)}</section>`
                       : ""
                   }
                 </div>
               </details>`;
               })
               .join("")}
-            <p class="stub-note">Verify-live execution not wired — sample run. Resolve drift on the case via approve or re-record.</p>
           </div>
         </section>`;
+      bindDiffTabs(appEl);
+      if (c) bindApprovalClicks(appEl, c.id, c.steps || []);
       return;
     }
 
@@ -749,13 +1091,12 @@
         ? [{ label: filterCase.name, href: `/cases/${filterCase.id}` }, { label: "Runs" }]
         : [{ label: "Runs" }]),
     ]);
-
     appEl.innerHTML = `
       <section class="view">
         <div class="journey-banner">
           <div>
             <strong>${filterCase ? `Runs for ${esc(filterCase.name)}` : "Verify-live history"}</strong>
-            <p>Each run is a case execution — step pass/fail with mutation diffs.</p>
+            <p>Step pass/fail with expected ↔ actual diffs.</p>
           </div>
           <div class="btn-row" style="margin:0">
             ${
@@ -779,11 +1120,8 @@
             </a>`,
                   )
                   .join("")
-              : `<div class="empty-card">
-                  <strong>No runs${filterCase ? " for this case" : ""} yet.</strong>
-                  <p>${filterCase ? "Open the case and run verify-live when wired." : "Open a case to run verify-live against its contract."}</p>
-                  <a class="btn btn-primary" data-link href="${filterCase ? `/cases/${filterCase.id}` : "/"}">${filterCase ? "Open case" : "Browse cases"}</a>
-                </div>`
+              : `<div class="empty-card"><strong>No runs yet.</strong>
+                  <a class="btn btn-primary" data-link href="${filterCase ? `/cases/${filterCase.id}` : "/"}">Open case</a></div>`
           }
         </div>
       </section>`;
