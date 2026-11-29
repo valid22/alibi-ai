@@ -28,22 +28,24 @@ app.middleware("http")(alibi.middleware)
 | `record` | Observe plugins; `POST /api/sessions/:id/steps` when `ALIBI_SESSION_ID` / `x-alibi-session-id` set |
 | `verify` | Restore baseline once per run; diff vs case steps; `POST /api/runs/:id/steps` |
 
-Sandbox traffic must send `x-alibi-sandbox: 1`. Per-request `x-alibi-mode: verify|record` overrides process mode for sandbox calls (used by control-plane verify-live).
+Sandbox traffic must send `x-alibi-sandbox: 1` (**fail-closed** → 403 if missing). Per-request `x-alibi-mode: verify|record` overrides process mode for sandbox calls (used by control-plane verify-live).
 
 ## Plugins
 
 Use the wrapped clients so observations attach to the request span:
 
 - `postgres.execute` / `postgres.fetch` / `postgres.fetchrow`
-- `redis.get` / `redis.set` / `redis.delete` / …
+- `redis.get` / `redis.set` / `redis.delete` / `hset` / `hgetall` / `xadd` / `xread` / `xrange`
+- `create_sqlalchemy_plugin(engine)` — SQLAlchemy 2.x event listeners + `search_path` pin
 
-Isolation: dedicated SQL schema (default `alibi_sandbox`) + Redis DB index / key prefix.
+Isolation: dedicated SQL schema (default `alibi_sandbox`) + Redis DB index / key prefix. Pools are connection-pinned per sandbox.
 
 ## Install
 
 ```bash
-pip install -e "python/alibi_sdk[dev]"     # tests + plugins
-pip install -e "python/alibi_sdk[plugins]" # asyncpg + redis only
+pip install -e "python/alibi_sdk[dev]"        # tests + plugins + sqlalchemy
+pip install -e "python/alibi_sdk[plugins]"    # asyncpg + redis + sqlalchemy
+pip install -e "python/alibi_sdk[sqlalchemy]" # sqlalchemy only
 ```
 
 Full guide: [docs/sdk-guide.md](../../docs/sdk-guide.md).

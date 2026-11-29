@@ -15,3 +15,6 @@ htmlcov/
 .pnpm-store/
 
 .alibi-data/
+ci-out/
+*.sarif
+!docs/**/*.sarif

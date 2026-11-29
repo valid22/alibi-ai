@@ -34,11 +34,19 @@ export interface Baseline {
   label?: string;
   /** Schema / plugin fingerprint for drift detection. */
   schemaFingerprint?: string;
-  /** Opaque storage refs (filesystem / object store TBD). */
+  /** Opaque object-store refs (local FS or S3-compatible). */
   storageRefs: {
     sql?: string;
     redis?: string;
+    /** Combined snapshot object key when using object store. */
+    object?: string;
   };
+  /** Content checksums for integrity verification. */
+  checksums?: BaselineChecksums;
+  /** Env this baseline was captured/promoted into. */
+  env?: string;
+  /** Parent baseline id when rebased after schema drift. */
+  rebasedFromId?: Id;
   createdAt: IsoTimestamp;
 }
 
@@ -243,7 +251,132 @@ export interface RecordSession {
   isolationMode?: IsolationMode;
   /** Checked-out sandbox — Alice ≠ Bob. */
   sandboxId?: Id;
+  /** Live sessions are private to this recorder until save-case. */
   recorder?: string;
   startedAt?: IsoTimestamp;
   stoppedAt?: IsoTimestamp;
+}
+
+/* ─── Auth & tenancy (production foundations) ─── */
+
+export type ActorRole = "admin" | "recorder" | "approver" | "viewer";
+
+export interface Actor {
+  id: Id;
+  workspaceId: Id;
+  displayName: string;
+  roles: ActorRole[];
+  /** Project ids this actor may access; empty = all in workspace. */
+  projectIds?: Id[];
+}
+
+export interface ApiKey {
+  id: Id;
+  workspaceId: Id;
+  actorId: Id;
+  /** Public prefix for display; secret is hashed at rest. */
+  prefix: string;
+  secretHash: string;
+  label?: string;
+  createdAt: IsoTimestamp;
+  revokedAt?: IsoTimestamp;
+}
+
+export type AuditAction =
+  | "approve"
+  | "re_record"
+  | "activate_baseline"
+  | "promote_baseline"
+  | "capture_baseline"
+  | "rebase_baseline"
+  | "save_case"
+  | "start_session"
+  | "stop_session"
+  | "policy_update"
+  | "ci_enqueue"
+  | "ci_run";
+
+export interface AuditEvent {
+  id: Id;
+  workspaceId: Id;
+  projectId?: Id;
+  actorId: Id;
+  actorName: string;
+  action: AuditAction;
+  targetType: string;
+  targetId: string;
+  detail?: Record<string, unknown>;
+  createdAt: IsoTimestamp;
+}
+
+/* ─── Policy ─── */
+
+export interface ProjectPolicy {
+  projectId: Id;
+  /** Days to retain runs/sessions before scrub; 0 = keep forever. */
+  retentionDays: number;
+  /** Scrub PII fields from stored step bodies. */
+  piiScrub: boolean;
+  /** Extra paths treated as PII (dot paths). */
+  piiPaths: string[];
+  /** Roles allowed to approve case goldens. */
+  approveRoles: ActorRole[];
+  /** Env promotion chain (e.g. dev → staging → prod). */
+  envPromotion: string[];
+  /** Current env label for this project's active baselines. */
+  currentEnv: string;
+  updatedAt: IsoTimestamp;
+}
+
+/* ─── Baseline object storage ─── */
+
+export interface BaselineChecksums {
+  /** sha256 of the serialized snapshot payload. */
+  snapshotSha256?: string;
+  sql?: string;
+  redis?: string;
+}
+
+export interface BaselineMigrateHook {
+  fromFingerprint: string;
+  toFingerprint: string;
+  /** Named strategy: copy | rebase | custom. */
+  strategy: "copy" | "rebase" | "custom";
+  note?: string;
+}
+
+/* ─── CI verify jobs ─── */
+
+export type CiVerifyMode = "immediate" | "queued";
+export type CiJobStatus =
+  | "queued"
+  | "running"
+  | "passed"
+  | "failed"
+  | "cancelled"
+  | "error";
+
+export interface CiVerifyJob {
+  id: Id;
+  projectId: Id;
+  mode: CiVerifyMode;
+  status: CiJobStatus;
+  /** GitHub PR number or push SHA context. */
+  trigger: {
+    kind: "pull_request" | "push" | "manual" | "batch";
+    ref?: string;
+    sha?: string;
+    prNumber?: number;
+  };
+  caseIds: Id[];
+  runIds: Id[];
+  /** Absolute or relative paths for artifacts. */
+  artifacts?: {
+    junit?: string;
+    sarif?: string;
+  };
+  queuedAt: IsoTimestamp;
+  startedAt?: IsoTimestamp;
+  finishedAt?: IsoTimestamp;
+  batchId?: Id;
 }

@@ -1,0 +1,63 @@
+# Queued / batch mode: collect PRs/pushes and run the case set later.
+# Companies opt into this workflow (schedule or manual) instead of immediate.
+name: verify-queued
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_id:
+        description: Alibi project id
+        required: false
+        default: demo-coffee
+  schedule:
+    # Example batch window — companies choose their own cadence.
+    - cron: "0 6 * * 1-5"
+
+jobs:
+  verify-batch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+
+      - name: Enqueue sample jobs then run batch
+        run: |
+          node --input-type=module -e "
+          import { seedDemoProject } from './apps/control-plane/dist/store/memory.js';
+          import { seedAuth } from './apps/control-plane/dist/store/auth.js';
+          import { enqueueVerifyJob } from './apps/control-plane/dist/store/ci.js';
+          seedDemoProject();
+          seedAuth();
+          const projectId = process.env.ALIBI_PROJECT_ID || 'demo-coffee';
+          enqueueVerifyJob({
+            projectId,
+            mode: 'queued',
+            trigger: { kind: 'batch', ref: process.env.GITHUB_REF, sha: process.env.GITHUB_SHA },
+          });
+          enqueueVerifyJob({
+            projectId,
+            mode: 'queued',
+            trigger: { kind: 'push', ref: process.env.GITHUB_REF, sha: process.env.GITHUB_SHA },
+          });
+          console.log('enqueued');
+          "
+        env:
+          ALIBI_PROJECT_ID: ${{ inputs.project_id || 'demo-coffee' }}
+
+      - name: Run queued batch + artifacts
+        run: node scripts/ci-verify-artifacts.mjs --mode queued --project "${{ inputs.project_id || 'demo-coffee' }}" --out ci-out
+
+      - name: Upload batch artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alibi-queued-batch
+          path: ci-out/*

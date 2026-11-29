@@ -15,7 +15,9 @@ from starlette.responses import Response
 
 from .client import ControlPlaneClient
 from .context import AlibiMode, SpanContext, begin_span, end_span
+from .observability import metrics, record_record_latency, record_restore, span as obs_span
 from .plugin import Plugin, SnapshotHandle
+from .redaction import redact_headers, redact_value
 from .sandbox import (
     SandboxBinding,
     reset_sandbox_binding,
@@ -35,6 +37,10 @@ class AlibiOptions:
     run_id: Optional[str] = None
     case_id: Optional[str] = None
     sandbox_id: Optional[str] = None
+    # Fail-closed: require sandbox header in record/verify (default on).
+    fail_closed: bool = True
+    # Redact secrets/PII from uploaded step bodies.
+    redact: bool = True
 
 
 class Alibi:
@@ -58,12 +64,22 @@ class Alibi:
         run_id: Optional[str] = None,
         case_id: Optional[str] = None,
         sandbox_id: Optional[str] = None,
+        fail_closed: Optional[bool] = None,
+        redact: Optional[bool] = None,
     ) -> None:
         header = (
             sandbox_header
             or os.environ.get("ALIBI_SANDBOX_HEADER")
             or "x-alibi-sandbox"
         )
+        if fail_closed is None:
+            fail_closed = os.environ.get("ALIBI_FAIL_CLOSED", "1") not in (
+                "0",
+                "false",
+                "False",
+            )
+        if redact is None:
+            redact = os.environ.get("ALIBI_REDACT", "1") not in ("0", "false", "False")
         self.options = AlibiOptions(
             project=project,
             plugins=list(plugins or []),
@@ -74,6 +90,8 @@ class Alibi:
             run_id=run_id or os.environ.get("ALIBI_RUN_ID"),
             case_id=case_id or os.environ.get("ALIBI_CASE_ID"),
             sandbox_id=sandbox_id or os.environ.get("ALIBI_SANDBOX_ID"),
+            fail_closed=bool(fail_closed),
+            redact=bool(redact),
         )
         self._client = None
         self._verify_step_counter = 0
@@ -170,17 +188,40 @@ class Alibi:
 
         header = self.options.sandbox_header
         is_sandbox = bool(request.headers.get(header))
-        if mode == "verify" and not is_sandbox:
+        # Fail-closed: require sandbox header in record/verify.
+        # Escape hatches: ALIBI_FAIL_CLOSED=0 or ALIBI_RECORD_ALL=1 (record only).
+        if not is_sandbox:
+            allow_unmarked = (
+                not self.options.fail_closed
+                or (mode == "record" and os.environ.get("ALIBI_RECORD_ALL") == "1")
+            )
+            if not allow_unmarked:
+                from starlette.responses import JSONResponse
+
+                metrics.incr("alibi.sandbox.rejected")
+                return JSONResponse(
+                    {
+                        "error": "sandbox header required (fail-closed)",
+                        "header": header,
+                        "mode": mode,
+                    },
+                    status_code=403,
+                )
             return await call_next(request)
-        # Record prefers sandbox marker; still allow without for local demos
-        if mode == "record" and not is_sandbox:
-            # Pass through without span when unmarked (isolation)
-            # Exception: ALIBI_RECORD_ALL=1 for debugging
-            if os.environ.get("ALIBI_RECORD_ALL") != "1":
-                return await call_next(request)
 
         sandbox_id = self._sandbox_id(request)
         binding = await self.resolve_sandbox(sandbox_id)
+        if self.options.fail_closed and sandbox_id and binding is None and self.client():
+            from starlette.responses import JSONResponse
+
+            metrics.incr("alibi.sandbox.unresolved")
+            return JSONResponse(
+                {
+                    "error": "sandbox id could not be resolved (fail-closed)",
+                    "sandboxId": sandbox_id,
+                },
+                status_code=403,
+            )
         sandbox_token = set_sandbox_binding(binding)
 
         span = SpanContext(
@@ -223,30 +264,41 @@ class Alibi:
         response: Optional[Response] = None
         resp_body: Any = None
         status_code = 500
+        t0 = __import__("time").perf_counter()
         try:
-            response = await call_next(request)
-            status_code = response.status_code
-            # Buffer response body for recording (consume + rebuild)
-            if hasattr(response, "body_iterator"):
-                chunks: list[bytes] = []
-                async for chunk in response.body_iterator:
-                    if isinstance(chunk, str):
-                        chunks.append(chunk.encode("utf-8"))
-                    else:
-                        chunks.append(chunk)
-                body_bytes = b"".join(chunks)
-                try:
-                    resp_body = json.loads(body_bytes) if body_bytes else None
-                except json.JSONDecodeError:
-                    resp_body = body_bytes.decode("utf-8", errors="replace")
-                from starlette.responses import Response as StarletteResponse
+            with obs_span(
+                "request",
+                attributes={
+                    "mode": mode,
+                    "path": request.url.path,
+                    "method": request.method,
+                    "sandbox_id": sandbox_id,
+                },
+                metric="alibi.request.duration_ms",
+            ):
+                response = await call_next(request)
+                status_code = response.status_code
+                # Buffer response body for recording (consume + rebuild)
+                if hasattr(response, "body_iterator"):
+                    chunks: list[bytes] = []
+                    async for chunk in response.body_iterator:
+                        if isinstance(chunk, str):
+                            chunks.append(chunk.encode("utf-8"))
+                        else:
+                            chunks.append(chunk)
+                    body_bytes = b"".join(chunks)
+                    try:
+                        resp_body = json.loads(body_bytes) if body_bytes else None
+                    except json.JSONDecodeError:
+                        resp_body = body_bytes.decode("utf-8", errors="replace")
+                    from starlette.responses import Response as StarletteResponse
 
-                response = StarletteResponse(
-                    content=body_bytes,
-                    status_code=response.status_code,
-                    headers=dict(response.headers),
-                    media_type=response.media_type,
-                )
+                    response = StarletteResponse(
+                        content=body_bytes,
+                        status_code=response.status_code,
+                        headers=dict(response.headers),
+                        media_type=response.media_type,
+                    )
         except BaseException as exc:
             error = exc
             raise
@@ -263,6 +315,10 @@ class Alibi:
                     if mode == "record":
                         await self._record_step(
                             request, span, req_body, status_code, resp_body, obs
+                        )
+                        record_record_latency(
+                            (__import__("time").perf_counter() - t0) * 1000,
+                            path=request.url.path,
                         )
                     elif mode == "verify":
                         await self._verify_step(
@@ -299,30 +355,44 @@ class Alibi:
     ) -> None:
         session_id = span.session_id
         client = self.client()
+        headers = {
+            k: v
+            for k, v in request.headers.items()
+            if k.lower()
+            in (
+                "content-type",
+                "accept",
+                "x-alibi-sandbox",
+                "x-request-id",
+            )
+        }
+        body = req_body
+        response_body = resp_body
+        mutations = obs["mutations"]
+        reads = obs["reads"]
+        if self.options and self.options.redact:
+            headers = redact_headers(headers)
+            body = redact_value(body)
+            response_body = redact_value(response_body)
+            mutations = redact_value(mutations)  # type: ignore[assignment]
+            reads = redact_value(reads)  # type: ignore[assignment]
         step = {
             "request": {
                 "method": request.method,
                 "path": request.url.path,
-                "headers": {
-                    k: v
-                    for k, v in request.headers.items()
-                    if k.lower()
-                    in (
-                        "content-type",
-                        "accept",
-                        "x-alibi-sandbox",
-                        "x-request-id",
-                    )
-                },
-                "body": req_body,
+                "headers": headers,
+                "body": body,
             },
-            "response": {"status": status, "body": resp_body},
-            "mutations": obs["mutations"],
-            "reads": obs["reads"],
+            "response": {"status": status, "body": response_body},
+            "mutations": mutations,
+            "reads": reads,
             "assertions": [],
             "ignoreRules": [
                 {"path": "*.created_at", "reason": "volatile"},
                 {"path": "*.createdAt", "reason": "volatile"},
+                {"path": "*.updated_at", "reason": "volatile"},
+                {"path": "*.updatedAt", "reason": "volatile"},
+                {"path": "*.id", "reason": "generated id"},
             ],
         }
         if client and session_id:
@@ -368,7 +438,16 @@ class Alibi:
                 # Capture current state as fallback baseline on first verify
                 handle = await plugin.snapshot(span)
                 handles[plugin.name] = handle
-            await plugin.restore(span, handle)
+            t0 = __import__("time").perf_counter()
+            with obs_span(
+                "restore",
+                attributes={"plugin": plugin.name, "run_id": run_id},
+            ):
+                await plugin.restore(span, handle)
+            record_restore(
+                (__import__("time").perf_counter() - t0) * 1000,
+                plugin=plugin.name,
+            )
         self._baseline_restored_for_run = run_id
         self._verify_step_counter = 0
 
