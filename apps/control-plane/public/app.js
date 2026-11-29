@@ -334,7 +334,7 @@
    * Proper JSON diff: structured field table + highlighted side-by-side.
    * Keeps collapsible raw JSON dumps.
    */
-  function visualDiff(left, right, leftLabel = "before", rightLabel = "after") {
+  function visualDiff(left, right, leftLabel = "before", rightLabel = "after", opts = {}) {
     const leftEmpty = left === undefined || left === null || left === "";
     const rightEmpty = right === undefined || right === null || right === "";
     if (leftEmpty && rightEmpty) {
@@ -347,7 +347,7 @@
     const rightText = pretty(right);
     const lines = lineDiff(leftText, rightText);
 
-    const structured =
+    const pathTable =
       changed.length === 0 && sameValue(left, right)
         ? `<p class="detail-empty">No differences</p>`
         : `<div class="table-wrap">
@@ -369,6 +369,13 @@
               </tbody>
             </table>
           </div>`;
+
+    // Field table (with optional per-field approve) only lives in the Field diff tab —
+    // never stacked under Side-by-side.
+    const fieldTable = opts.approveBaseKey
+      ? fieldDiffRows(left, right, opts.approveBaseKey)
+      : "";
+    const fieldsPane = fieldTable || pathTable;
 
     const sideBySide = `
       <div class="diff-panel">
@@ -397,7 +404,7 @@
           <button type="button" class="diff-tab" data-diff-tab="raw">Raw JSON</button>
         </div>
         <div class="diff-pane active" data-diff-pane="side">${sideBySide}</div>
-        <div class="diff-pane" data-diff-pane="fields">${structured}</div>
+        <div class="diff-pane" data-diff-pane="fields">${fieldsPane}</div>
         <div class="diff-pane" data-diff-pane="raw">
           <div class="obs-diff raw-dumps">
             <div><span class="diff-label">${esc(leftLabel)}</span><pre class="code-block">${esc(leftText || "null")}</pre></div>
@@ -603,8 +610,9 @@
                 <td><span class="step-method">${esc(m.op)}</span></td>
                 <td class="mono">${esc(m.target)}</td>
                 <td class="diff-cell-stack">
-                  ${visualDiff(m.before ?? null, m.after ?? null, "before", "after")}
-                  ${fieldDiffRows(m.before, m.after, rowKey)}
+                  ${visualDiff(m.before ?? null, m.after ?? null, "before", "after", {
+                    approveBaseKey: rowKey,
+                  })}
                 </td>
                 <td class="col-approve">${approveControls(rowKey)}</td>
               </tr>`;
