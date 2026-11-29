@@ -25,6 +25,8 @@
   /** Staged approve/reject/reset actions — applied only on Confirm. */
   /** @type {Map<string, { to: 'pending' | 'approved' | 'rejected', label: string }>} */
   const approvalQueue = new Map();
+  /** Floating approval bar: collapsed = compact "N staged"; expanded = list + Clear/Confirm. */
+  let approvalQueueExpanded = false;
 
   /** Side-by-side field-pick payloads (innerHTML cannot host <script> JSON). */
   /** @type {Map<string, { left: any, right: any, leftLabel: string, rightLabel: string, approveBaseKey: string | null }>} */
@@ -178,19 +180,39 @@
         if (!t) return;
         e.preventDefault();
         const action = t.getAttribute("data-queue-action");
-        if (action === "confirm") confirmApprovalQueue();
+        if (action === "toggle") {
+          approvalQueueExpanded = !approvalQueueExpanded;
+          paintApprovalQueue();
+        } else if (action === "confirm") confirmApprovalQueue();
         else if (action === "clear") clearApprovalQueue();
         else if (action === "remove") removeQueued(t.getAttribute("data-queue-key"));
       });
     }
     const n = approvalQueue.size;
     document.body.classList.toggle("has-approval-queue", n > 0);
+    document.body.classList.toggle("approval-queue-expanded", n > 0 && approvalQueueExpanded);
     if (!n) {
+      approvalQueueExpanded = false;
       el.hidden = true;
+      el.classList.remove("is-expanded", "is-collapsed");
       el.innerHTML = "";
       return;
     }
     el.hidden = false;
+    el.classList.toggle("is-expanded", approvalQueueExpanded);
+    el.classList.toggle("is-collapsed", !approvalQueueExpanded);
+    const summaryLabel = n === 1 ? "1 staged" : `${n} staged`;
+    if (!approvalQueueExpanded) {
+      el.innerHTML = `
+      <div class="approval-queue-inner approval-queue-compact">
+        <button type="button" class="approval-queue-summary" data-queue-action="toggle" aria-expanded="false" aria-controls="approval-queue-panel" title="Expand approval queue">
+          <strong>Approval queue</strong>
+          <span class="meta">${esc(summaryLabel)}</span>
+          <span class="approval-queue-chevron" aria-hidden="true">▴</span>
+        </button>
+      </div>`;
+      return;
+    }
     const items = [...approvalQueue.entries()]
       .map(
         ([key, { to, label }]) => `
@@ -202,10 +224,13 @@
       )
       .join("");
     el.innerHTML = `
-      <div class="approval-queue-inner">
+      <div class="approval-queue-inner" id="approval-queue-panel">
         <div class="approval-queue-head">
-          <strong>Approval queue</strong>
-          <span class="meta">${n} staged</span>
+          <button type="button" class="approval-queue-summary expanded" data-queue-action="toggle" aria-expanded="true" aria-controls="approval-queue-panel" title="Collapse approval queue">
+            <strong>Approval queue</strong>
+            <span class="meta">${esc(summaryLabel)}</span>
+            <span class="approval-queue-chevron" aria-hidden="true">▾</span>
+          </button>
         </div>
         <ul class="queue-list">${items}</ul>
         <div class="approval-queue-actions">
