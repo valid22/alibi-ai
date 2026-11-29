@@ -1647,6 +1647,159 @@ body.has-approval-queue {
   border-top: 1px solid var(--line);
 }
 
+.diff-body.json-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  max-height: 20rem;
+}
+
+.json-tree {
+  margin: 0;
+  padding: 0.45rem 0.55rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow: auto;
+  color: var(--ink-soft);
+  border-right: 1px solid var(--line);
+  min-height: 3rem;
+}
+
+.json-tree.right {
+  border-right: 0;
+}
+
+.json-tok {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0 0.05rem;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 3px;
+  vertical-align: baseline;
+}
+
+.json-tok:hover,
+.json-tok:focus-visible {
+  outline: 1px solid var(--line-strong);
+  background: rgba(16, 32, 24, 0.06);
+}
+
+.json-tok.is-selected {
+  outline: 1px solid var(--accent-ink);
+  background: var(--accent-soft);
+}
+
+.json-tok.kind-add,
+.json-tok.kind-add .json-key,
+.json-tok.kind-add .json-str,
+.json-tok.kind-add .json-number,
+.json-tok.kind-add .json-boolean {
+  color: var(--pass);
+  background: rgba(15, 110, 86, 0.08);
+}
+
+.json-tok.kind-del,
+.json-tok.kind-del .json-key,
+.json-tok.kind-del .json-str {
+  color: var(--fail);
+  background: rgba(163, 58, 58, 0.08);
+}
+
+.json-tok.kind-chg,
+.json-tok.kind-chg .json-key {
+  color: var(--warn);
+  background: rgba(154, 77, 24, 0.08);
+}
+
+.json-key {
+  color: var(--ink);
+}
+
+.json-str {
+  color: #0f5c4c;
+}
+
+.json-number {
+  color: #8a4b12;
+}
+
+.json-boolean,
+.json-null {
+  color: #5a3d8a;
+}
+
+.json-punct,
+.json-idx {
+  color: var(--muted);
+}
+
+.json-missing {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.field-pick {
+  border-top: 1px solid var(--line);
+  padding: 0.55rem 0.6rem 0.65rem;
+  background: rgba(16, 32, 24, 0.02);
+}
+
+.field-pick-hint {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.field-pick-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.field-pick-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.55rem;
+}
+
+.field-pick-meta .path {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.field-pick-meta .approve-ops.inline {
+  margin-left: 0;
+}
+
+.field-pick-clear {
+  margin-left: auto;
+}
+
+.field-pick-values {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.field-pick-values .diff-label {
+  display: block;
+  font-size: 0.65rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 0.2rem;
+  font-family: var(--font-ui);
+  font-weight: 600;
+}
+
 .diff-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1685,6 +1838,22 @@ tr.diff-add .cell-after {
 
 .diff-row.diff-chg .diff-cell {
   background: rgba(154, 77, 24, 0.08);
+}
+
+@media (max-width: 699px) {
+  .diff-body.json-pair,
+  .field-pick-values {
+    grid-template-columns: 1fr;
+  }
+
+  .json-tree {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .json-tree.right {
+    border-bottom: 0;
+  }
 }
 
 .code-block.tight {
