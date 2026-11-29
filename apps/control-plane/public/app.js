@@ -22,6 +22,10 @@
   /** @type {Map<string, 'pending' | 'approved' | 'rejected'>} */
   const approvals = loadApprovals();
 
+  /** Staged approve/reject/reset actions — applied only on Confirm. */
+  /** @type {Map<string, { to: 'pending' | 'approved' | 'rejected', label: string }>} */
+  const approvalQueue = new Map();
+
   const routes = [
     { id: "cases", href: "/", label: "Cases" },
     { id: "record", href: "/record", label: "Record" },
@@ -58,6 +62,152 @@
   function setMany(keys, state) {
     keys.forEach((k) => approvals.set(k, state));
     saveApprovals();
+  }
+
+  function shortKeyLabel(key) {
+    const parts = String(key).split("::");
+    // caseId :: stepId :: kind :: ...
+    if (parts.length < 3) return key;
+    const kind = parts[2];
+    if (kind === "body") return `step ${parts[1].slice(0, 8)} · body`;
+    if (kind === "mut") {
+      return `mut #${parts[3]}${parts[4] === "field" ? ` · ${parts[5]}` : ""}`;
+    }
+    if (kind === "read") return `read #${parts[3]}`;
+    if (kind === "assert") return `assert ${parts.slice(3).join(" ")}`;
+    return parts.slice(2).join(" · ");
+  }
+
+  function actionVerb(to) {
+    if (to === "approved") return "Approve";
+    if (to === "rejected") return "Reject";
+    return "Reset";
+  }
+
+  function chipGlyph(state) {
+    if (state === "approved") return "OK";
+    if (state === "rejected") return "NO";
+    return "…";
+  }
+
+  function stageApproval(key, to, label) {
+    if (!key || !to) return;
+    const applied = getApproval(key);
+    if (to === applied) {
+      approvalQueue.delete(key);
+    } else {
+      approvalQueue.set(key, { to, label: label || shortKeyLabel(key) });
+    }
+    paintApprovalQueue();
+    syncApproveRoot(key);
+  }
+
+  function stageMany(entries, to) {
+    entries.forEach(({ key, label }) => {
+      const applied = getApproval(key);
+      if (to === applied) approvalQueue.delete(key);
+      else approvalQueue.set(key, { to, label: label || shortKeyLabel(key) });
+    });
+    paintApprovalQueue();
+    entries.forEach(({ key }) => syncApproveRoot(key));
+  }
+
+  function removeQueued(key) {
+    approvalQueue.delete(key);
+    paintApprovalQueue();
+    syncApproveRoot(key);
+  }
+
+  function clearApprovalQueue() {
+    const keys = [...approvalQueue.keys()];
+    approvalQueue.clear();
+    paintApprovalQueue();
+    keys.forEach(syncApproveRoot);
+  }
+
+  function confirmApprovalQueue() {
+    for (const [key, { to }] of approvalQueue) {
+      approvals.set(key, to);
+    }
+    approvalQueue.clear();
+    saveApprovals();
+    paintApprovalQueue();
+    render();
+  }
+
+  function syncApproveRoot(key) {
+    document.querySelectorAll("[data-approve-root]").forEach((root) => {
+      if (root.getAttribute("data-approve-root") !== key) return;
+      const applied = getApproval(key);
+      const staged = approvalQueue.get(key);
+      const shown = staged ? staged.to : applied;
+      root.classList.toggle("is-staged", Boolean(staged));
+      root.classList.toggle("is-open", false);
+      const toggle = root.querySelector("[data-approve-toggle]");
+      if (toggle) {
+        toggle.className = `approve-toggle state-chip state-${shown}${staged ? " staged" : ""}`;
+        toggle.setAttribute("aria-expanded", "false");
+        toggle.setAttribute(
+          "title",
+          staged
+            ? `Queued: ${actionVerb(staged.to)} (applied: ${applied})`
+            : `Approval: ${applied} — click for actions`,
+        );
+        toggle.textContent = chipGlyph(shown) + (staged ? "·" : "");
+      }
+      const menu = root.querySelector(".approve-menu");
+      if (menu) menu.hidden = true;
+    });
+  }
+
+  function paintApprovalQueue() {
+    let el = document.getElementById("approval-queue");
+    if (!el) {
+      el = document.createElement("aside");
+      el.id = "approval-queue";
+      el.className = "approval-queue";
+      el.setAttribute("aria-live", "polite");
+      document.body.appendChild(el);
+      el.addEventListener("click", (e) => {
+        const t = e.target.closest("[data-queue-action]");
+        if (!t) return;
+        e.preventDefault();
+        const action = t.getAttribute("data-queue-action");
+        if (action === "confirm") confirmApprovalQueue();
+        else if (action === "clear") clearApprovalQueue();
+        else if (action === "remove") removeQueued(t.getAttribute("data-queue-key"));
+      });
+    }
+    const n = approvalQueue.size;
+    document.body.classList.toggle("has-approval-queue", n > 0);
+    if (!n) {
+      el.hidden = true;
+      el.innerHTML = "";
+      return;
+    }
+    el.hidden = false;
+    const items = [...approvalQueue.entries()]
+      .map(
+        ([key, { to, label }]) => `
+        <li class="queue-item" data-queue-key="${esc(key)}">
+          <span class="queue-label" title="${esc(key)}">${esc(label)}</span>
+          <span class="state-chip state-${to} queue-action-chip">${esc(actionVerb(to))}</span>
+          <button type="button" class="btn-icon ghost" data-queue-action="remove" data-queue-key="${esc(key)}" aria-label="Remove from queue" title="Remove">×</button>
+        </li>`,
+      )
+      .join("");
+    el.innerHTML = `
+      <div class="approval-queue-inner">
+        <div class="approval-queue-head">
+          <strong>Approval queue</strong>
+          <span class="meta">${n} staged</span>
+        </div>
+        <ul class="queue-list">${items}</ul>
+        <div class="approval-queue-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-queue-action="clear">Clear</button>
+          <button type="button" class="btn btn-primary btn-sm" data-queue-action="confirm">Confirm</button>
+        </div>
+      </div>`;
   }
 
   function esc(s) {
@@ -289,19 +439,22 @@
   }
 
   function approveControls(key, opts = {}) {
-    const state = getApproval(key);
-    const label =
-      state === "approved" ? "Approved" : state === "rejected" ? "Rejected" : "Pending";
-    // Always horizontal — never a tall column inside table rows.
+    const applied = getApproval(key);
+    const staged = approvalQueue.get(key);
+    const shown = staged ? staged.to : applied;
+    const label = opts.label || shortKeyLabel(key);
+    // One chip; click expands to stage ✓ / ✕ / ↺ — never apply immediately.
     return `
-      <div class="approve-ops${opts.inline ? " inline" : ""}" data-approve-root="${esc(key)}" title="Approval: ${label}">
-        <span class="state-chip state-${state}" aria-label="${label}">${
-          state === "approved" ? "OK" : state === "rejected" ? "NO" : "…"
-        }</span>
-        <span class="approve-btns" role="group" aria-label="Set approval">
-          <button type="button" class="btn-icon approve" data-approve="${esc(key)}" data-to="approved" ${state === "approved" ? "disabled" : ""} aria-label="Approve" title="Approve">✓</button>
-          <button type="button" class="btn-icon reject" data-approve="${esc(key)}" data-to="rejected" ${state === "rejected" ? "disabled" : ""} aria-label="Reject" title="Reject">✕</button>
-          <button type="button" class="btn-icon ghost" data-approve="${esc(key)}" data-to="pending" ${state === "pending" ? "disabled" : ""} aria-label="Reset to pending" title="Reset">↺</button>
+      <div class="approve-ops${opts.inline ? " inline" : ""}${staged ? " is-staged" : ""}" data-approve-root="${esc(key)}" data-approve-label="${esc(label)}">
+        <button type="button" class="approve-toggle state-chip state-${shown}${staged ? " staged" : ""}" data-approve-toggle aria-expanded="false" aria-haspopup="true" title="${
+          staged
+            ? `Queued: ${actionVerb(staged.to)} (applied: ${applied})`
+            : `Approval: ${applied} — click for actions`
+        }">${chipGlyph(shown)}${staged ? "·" : ""}</button>
+        <span class="approve-menu" role="group" aria-label="Stage approval" hidden>
+          <button type="button" class="btn-icon approve" data-stage="${esc(key)}" data-to="approved" aria-label="Stage approve" title="Stage approve">✓</button>
+          <button type="button" class="btn-icon reject" data-stage="${esc(key)}" data-to="rejected" aria-label="Stage reject" title="Stage reject">✕</button>
+          <button type="button" class="btn-icon ghost" data-stage="${esc(key)}" data-to="pending" aria-label="Stage reset" title="Stage reset">↺</button>
         </span>
       </div>`;
   }
@@ -556,7 +709,7 @@
         </summary>
         <div class="step-detail">
           <div class="step-toolbar">
-            <button type="button" class="btn btn-ghost btn-sm" data-approve-all-step="${esc(caseId)}|${esc(s.id)}">Approve all in step</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-approve-all-step="${esc(caseId)}|${esc(s.id)}">Queue approve step</button>
             <span class="stub-note" style="margin:0">Stubbed — local approval state only</span>
           </div>
 
@@ -645,40 +798,81 @@
     });
   }
 
+  function closeAllApproveMenus(except) {
+    document.querySelectorAll(".approve-ops.is-open").forEach((root) => {
+      if (except && root === except) return;
+      root.classList.remove("is-open");
+      const toggle = root.querySelector("[data-approve-toggle]");
+      const menu = root.querySelector(".approve-menu");
+      if (toggle) toggle.setAttribute("aria-expanded", "false");
+      if (menu) menu.hidden = true;
+    });
+  }
+
   function bindApprovalClicks(root, caseId, steps) {
     bindDiffTabs(root);
-    root.querySelectorAll("[data-approve]").forEach((btn) => {
+    paintApprovalQueue();
+
+    root.querySelectorAll("[data-approve-toggle]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const key = btn.getAttribute("data-approve");
-        const to = btn.getAttribute("data-to");
-        if (!key || !to) return;
-        setApproval(key, to);
-        render();
+        const ops = btn.closest(".approve-ops");
+        if (!ops) return;
+        const open = !ops.classList.contains("is-open");
+        closeAllApproveMenus(open ? ops : null);
+        ops.classList.toggle("is-open", open);
+        btn.setAttribute("aria-expanded", open ? "true" : "false");
+        const menu = ops.querySelector(".approve-menu");
+        if (menu) menu.hidden = !open;
       });
     });
+
+    root.querySelectorAll("[data-stage]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const key = btn.getAttribute("data-stage");
+        const to = btn.getAttribute("data-to");
+        const ops = btn.closest(".approve-ops");
+        const label = ops?.getAttribute("data-approve-label") || shortKeyLabel(key);
+        stageApproval(key, to, label);
+        closeAllApproveMenus();
+      });
+    });
+
     root.querySelectorAll("[data-approve-all-step]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
         e.preventDefault();
         const [cid, sid] = (btn.getAttribute("data-approve-all-step") || "").split("|");
         const step = (steps || []).find((s) => s.id === sid);
         if (!step) return;
-        setMany(collectStepKeys(cid, step), "approved");
-        render();
+        const entries = collectStepKeys(cid, step).map((key) => ({
+          key,
+          label: shortKeyLabel(key),
+        }));
+        stageMany(entries, "approved");
       });
     });
+
     const allBtn = root.querySelector("[data-approve-all-case]");
     if (allBtn) {
       allBtn.addEventListener("click", (e) => {
         e.preventDefault();
-        const keys = [];
-        (steps || []).forEach((s) => keys.push(...collectStepKeys(caseId, s)));
-        setMany(keys, "approved");
-        render();
+        const entries = [];
+        (steps || []).forEach((s) =>
+          collectStepKeys(caseId, s).forEach((key) => entries.push({ key, label: shortKeyLabel(key) })),
+        );
+        stageMany(entries, "approved");
       });
     }
   }
+
+  // Close expand menus when clicking elsewhere
+  document.addEventListener("click", (e) => {
+    if (e.target.closest(".approve-ops")) return;
+    closeAllApproveMenus();
+  });
 
   async function renderCasesHome() {
     const [projects, suites, cases, baselines] = await Promise.all([
@@ -797,11 +991,11 @@
             <span class="state-chip state-rejected">${sum.rejected} rejected</span>
           </div>
           <div class="btn-row stacked">
-            <button type="button" class="btn btn-primary" data-approve-all-case>Approve all</button>
+            <button type="button" class="btn btn-primary" data-approve-all-case>Queue approve all</button>
             <a class="btn btn-ghost" data-link href="/runs?caseId=${esc(c.id)}">Run verify-live</a>
             <a class="btn btn-ghost" data-link href="${esc(recordHref)}">Re-record · author</a>
           </div>
-          <p class="stub-note">Approve is UI-local for now (sessionStorage). Backend wiring TODO.</p>
+          <p class="stub-note">Actions stage into the approval queue — Confirm applies (sessionStorage). Backend wiring TODO.</p>
           ${
             caseRuns.length
               ? `<div class="side-runs"><div class="label">Recent runs</div>

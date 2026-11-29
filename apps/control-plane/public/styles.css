@@ -1381,10 +1381,11 @@ details.step.run-step {
 }
 
 .approve-ops {
+  position: relative;
   display: inline-flex;
   flex-direction: row;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.25rem;
   flex-wrap: nowrap;
 }
 
@@ -1392,20 +1393,36 @@ details.step.run-step {
   margin-left: auto;
 }
 
-.approve-btns {
-  display: inline-flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 0.15rem;
-  opacity: 0.55;
-  transition: opacity 0.15s var(--ease);
+.approve-toggle {
+  appearance: none;
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-family: inherit;
 }
 
-tr:hover .approve-btns,
-.approve-ops:focus-within .approve-btns,
-.inspect-head:hover .approve-btns,
-.approve-ops.inline .approve-btns {
-  opacity: 1;
+.approve-toggle:hover,
+.approve-ops.is-open .approve-toggle {
+  border-color: var(--line-strong);
+}
+
+.approve-toggle.staged {
+  outline: 1px dashed currentColor;
+  outline-offset: 1px;
+}
+
+.approve-menu {
+  display: none;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.12rem;
+}
+
+.approve-ops.is-open .approve-menu {
+  display: inline-flex;
+}
+
+.approve-menu[hidden] {
+  display: none !important;
 }
 
 .btn-icon {
@@ -1459,6 +1476,83 @@ tr:hover .approve-btns,
   padding: 0 0.35rem;
   border-radius: 4px;
   line-height: 1;
+}
+
+/* Sticky page-level approval queue */
+body.has-approval-queue {
+  padding-bottom: 11rem;
+}
+
+.approval-queue {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 80;
+  pointer-events: none;
+}
+
+.approval-queue-inner {
+  pointer-events: auto;
+  max-width: 42rem;
+  margin: 0 auto 0.85rem;
+  padding: 0.75rem 0.9rem;
+  background: var(--surface-solid);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  box-shadow: 0 -8px 28px rgba(20, 28, 24, 0.12);
+}
+
+.approval-queue-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.45rem;
+}
+
+.approval-queue-head strong {
+  font-size: 0.9rem;
+}
+
+.queue-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 8.5rem;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.queue-item {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.25rem 0.35rem;
+  border-radius: 5px;
+  background: rgba(20, 28, 24, 0.03);
+}
+
+.queue-label {
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.queue-action-chip {
+  font-size: 0.58rem;
+}
+
+.approval-queue-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.45rem;
+  margin-top: 0.55rem;
 }
 
 .state-pending {
