@@ -26,6 +26,11 @@
   /** @type {Map<string, { to: 'pending' | 'approved' | 'rejected', label: string }>} */
   const approvalQueue = new Map();
 
+  /** Side-by-side field-pick payloads (innerHTML cannot host <script> JSON). */
+  /** @type {Map<string, { left: any, right: any, leftLabel: string, rightLabel: string, approveBaseKey: string | null }>} */
+  const diffPayloads = new Map();
+  let diffPayloadSeq = 0;
+
   const routes = [
     { id: "cases", href: "/", label: "Cases" },
     { id: "record", href: "/record", label: "Record" },
@@ -330,9 +335,128 @@
     return rows;
   }
 
+  /** Path kind for highlighting: exact match, or ancestor of a changed leaf. */
+  function pathKind(path, entryByPath) {
+    const hit = entryByPath.get(path);
+    if (hit) return hit.kind;
+    for (const [p, e] of entryByPath) {
+      if (e.kind === "same") continue;
+      if (p.startsWith(path + ".") || p.startsWith(path + "[")) return "chg";
+    }
+    return "same";
+  }
+
+  function jsonScalarHtml(v) {
+    if (v === null) return `<span class="json-null">null</span>`;
+    if (typeof v === "string") return `<span class="json-str">"${esc(v)}"</span>`;
+    if (typeof v === "number" || typeof v === "boolean") {
+      return `<span class="json-${typeof v}">${esc(String(v))}</span>`;
+    }
+    return `<span class="json-unk">${esc(String(v))}</span>`;
+  }
+
   /**
-   * Proper JSON diff: structured field table + highlighted side-by-side.
-   * Keeps collapsible raw JSON dumps.
+   * Interactive pretty JSON — keys/values carry data-json-path for field pick.
+   */
+  function renderInteractiveJson(value, path, entryByPath, indent = 0) {
+    const pad = "  ".repeat(indent);
+    const padInner = "  ".repeat(indent + 1);
+    const kind = pathKind(path, entryByPath);
+    const tok = (p, inner, extra = "") =>
+      `<button type="button" class="json-tok kind-${pathKind(p, entryByPath)}${extra}" data-json-path="${esc(p)}" title="Select field ${esc(p)}">${inner}</button>`;
+
+    if (value === undefined) {
+      return `<span class="json-missing kind-del">—</span>`;
+    }
+    if (value === null || typeof value !== "object") {
+      return tok(path, jsonScalarHtml(value), ` kind-${kind}`);
+    }
+    if (Array.isArray(value)) {
+      if (!value.length) return tok(path, `<span class="json-punct">[]</span>`, ` kind-${kind}`);
+      const rows = value
+        .map((item, i) => {
+          const child = `${path}[${i}]`;
+          return `${padInner}${tok(child, `<span class="json-idx">${i}</span>`, " is-key")}: ${renderInteractiveJson(item, child, entryByPath, indent + 1)}`;
+        })
+        .join(",\n");
+      return `${tok(path, `<span class="json-punct">[</span>`, ` kind-${kind} is-open`)}\n${rows}\n${pad}${tok(path, `<span class="json-punct">]</span>`, ` kind-${kind} is-close`)}`;
+    }
+    const keys = Object.keys(value);
+    if (!keys.length) return tok(path, `<span class="json-punct">{}</span>`, ` kind-${kind}`);
+    const rows = keys
+      .map((k) => {
+        const child = path === "$" ? k : `${path}.${k}`;
+        return `${padInner}${tok(child, `<span class="json-key">"${esc(k)}"</span>`, " is-key")}: ${renderInteractiveJson(value[k], child, entryByPath, indent + 1)}`;
+      })
+      .join(",\n");
+    return `${tok(path, `<span class="json-punct">{</span>`, ` kind-${kind} is-open`)}\n${rows}\n${pad}${tok(path, `<span class="json-punct">}</span>`, ` kind-${kind} is-close`)}`;
+  }
+
+  function fieldPickHtml(entry, leftLabel, rightLabel, approveBaseKey) {
+    if (!entry) {
+      return `<p class="field-pick-hint">Click a key or value in the JSON to inspect that field.</p>`;
+    }
+    const mark =
+      entry.kind === "add" ? "+" : entry.kind === "del" ? "−" : entry.kind === "chg" ? "~" : "=";
+    const topField =
+      entry.path === "$"
+        ? null
+        : entry.path.includes(".") || entry.path.includes("[")
+          ? entry.path.split(/[.\[]/)[0]
+          : entry.path;
+    const approveKey =
+      approveBaseKey && topField ? approvalKey(approveBaseKey, "field", topField) : null;
+    return `
+      <div class="field-pick-card diff-${entry.kind}" data-picked-path="${esc(entry.path)}">
+        <div class="field-pick-meta">
+          <span class="diff-mark">${mark}</span>
+          <span class="mono path">${esc(entry.path)}</span>
+          ${approveKey ? approveControls(approveKey, { inline: true, label: shortKeyLabel(approveKey) }) : ""}
+          <button type="button" class="btn-icon ghost field-pick-clear" data-clear-field-pick aria-label="Clear selection" title="Clear">×</button>
+        </div>
+        <div class="field-pick-values">
+          <div>
+            <span class="diff-label">${esc(leftLabel)}</span>
+            <pre class="code-block tight cell-before">${entry.left === undefined ? "—" : esc(pretty(entry.left) || "null")}</pre>
+          </div>
+          <div>
+            <span class="diff-label">${esc(rightLabel)}</span>
+            <pre class="code-block tight cell-after">${entry.right === undefined ? "—" : esc(pretty(entry.right) || "null")}</pre>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function valueAtPath(root, path) {
+    if (path === "$") return root;
+    if (root === undefined || root === null) return undefined;
+    const parts = [];
+    String(path).replace(/([^[.\]]+)|\[(\d+)\]/g, (_, key, idx) => {
+      parts.push(idx !== undefined ? Number(idx) : key);
+      return "";
+    });
+    let cur = root;
+    for (const p of parts) {
+      if (cur == null) return undefined;
+      cur = cur[p];
+    }
+    return cur;
+  }
+
+  function entryForPath(left, right, path, entryByPath) {
+    if (entryByPath.has(path)) return entryByPath.get(path);
+    const leftVal = path === "$" ? left : valueAtPath(left, path);
+    const rightVal = path === "$" ? right : valueAtPath(right, path);
+    let kind = "same";
+    if (leftVal === undefined && rightVal !== undefined) kind = "add";
+    else if (leftVal !== undefined && rightVal === undefined) kind = "del";
+    else if (!sameValue(leftVal, rightVal)) kind = "chg";
+    return { path, kind, left: leftVal, right: rightVal };
+  }
+
+  /**
+   * Proper JSON diff: interactive side-by-side (click field → detail) + Field tab + Raw.
+   * Full field table is never stacked under Side-by-side.
    */
   function visualDiff(left, right, leftLabel = "before", rightLabel = "after", opts = {}) {
     const leftEmpty = left === undefined || left === null || left === "";
@@ -341,11 +465,12 @@
       return `<p class="detail-empty">Empty</p>`;
     }
 
-    const entries = collectJsonDiff(left, right).filter((e) => e.kind !== "same" || e.path === "$");
+    const allEntries = collectJsonDiff(left, right);
+    const entryByPath = new Map(allEntries.map((e) => [e.path, e]));
+    const entries = allEntries.filter((e) => e.kind !== "same" || e.path === "$");
     const changed = entries.filter((e) => e.kind !== "same");
     const leftText = pretty(left);
     const rightText = pretty(right);
-    const lines = lineDiff(leftText, rightText);
 
     const pathTable =
       changed.length === 0 && sameValue(left, right)
@@ -377,27 +502,40 @@
       : "";
     const fieldsPane = fieldTable || pathTable;
 
+    const diffId = `diff-${++diffPayloadSeq}`;
+    diffPayloads.set(diffId, {
+      left,
+      right,
+      leftLabel,
+      rightLabel,
+      approveBaseKey: opts.approveBaseKey || null,
+    });
+
     const sideBySide = `
-      <div class="diff-panel">
+      <div class="diff-panel interactive-json">
         <div class="diff-head">
           <span>${esc(leftLabel)}</span>
           <span>${esc(rightLabel)}</span>
         </div>
-        <div class="diff-body">
-          ${lines
-            .map(
-              (r) => `
-            <div class="diff-row diff-${r.kind === "same" ? "same" : r.kind === "del" ? "del" : r.kind === "add" ? "add" : "chg"}">
-              <div class="diff-cell left">${esc(r.left)}</div>
-              <div class="diff-cell right">${esc(r.right)}</div>
-            </div>`,
-            )
-            .join("")}
+        <div class="diff-body json-pair">
+          <div class="json-tree left" aria-label="${esc(leftLabel)}">${
+            leftEmpty
+              ? `<span class="json-missing">—</span>`
+              : renderInteractiveJson(left, "$", entryByPath)
+          }</div>
+          <div class="json-tree right" aria-label="${esc(rightLabel)}">${
+            rightEmpty
+              ? `<span class="json-missing">—</span>`
+              : renderInteractiveJson(right, "$", entryByPath)
+          }</div>
+        </div>
+        <div class="field-pick" data-field-pick>
+          <p class="field-pick-hint">Click a key or value in the JSON to inspect that field.</p>
         </div>
       </div>`;
 
     return `
-      <div class="json-diff">
+      <div class="json-diff" data-has-field-pick="1" data-diff-id="${esc(diffId)}">
         <div class="json-diff-tabs" role="tablist">
           <button type="button" class="diff-tab active" data-diff-tab="side">Side-by-side</button>
           <button type="button" class="diff-tab" data-diff-tab="fields">Field diff</button>
@@ -790,6 +928,69 @@
     return `<div class="empty-card quiet"><strong>Author a case.</strong><p>Start recording to capture side-effect contracts.</p></div>`;
   }
 
+  function readDiffPayload(box) {
+    const id = box.getAttribute("data-diff-id");
+    if (!id) return null;
+    return diffPayloads.get(id) || null;
+  }
+
+  function paintFieldPick(box, path) {
+    const panel = box.querySelector("[data-field-pick]");
+    const payload = readDiffPayload(box);
+    if (!panel || !payload) return;
+    box.querySelectorAll(".json-tok.is-selected").forEach((t) => t.classList.remove("is-selected"));
+    if (!path) {
+      panel.innerHTML = `<p class="field-pick-hint">Click a key or value in the JSON to inspect that field.</p>`;
+      return;
+    }
+    box.querySelectorAll(".json-tok[data-json-path]").forEach((t) => {
+      if (t.getAttribute("data-json-path") === path) t.classList.add("is-selected");
+    });
+    const entries = collectJsonDiff(payload.left, payload.right);
+    const entryByPath = new Map(entries.map((e) => [e.path, e]));
+    const entry = entryForPath(payload.left, payload.right, path, entryByPath);
+    panel.innerHTML = fieldPickHtml(
+      entry,
+      payload.leftLabel || "before",
+      payload.rightLabel || "after",
+      payload.approveBaseKey,
+    );
+    // Re-bind approve expand on the freshly injected field-pick controls
+    panel.querySelectorAll("[data-approve-toggle]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const ops = btn.closest(".approve-ops");
+        if (!ops) return;
+        const open = !ops.classList.contains("is-open");
+        closeAllApproveMenus(open ? ops : null);
+        ops.classList.toggle("is-open", open);
+        btn.setAttribute("aria-expanded", open ? "true" : "false");
+        const menu = ops.querySelector(".approve-menu");
+        if (menu) menu.hidden = !open;
+      });
+    });
+    panel.querySelectorAll("[data-stage]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const key = btn.getAttribute("data-stage");
+        const to = btn.getAttribute("data-to");
+        const ops = btn.closest(".approve-ops");
+        const label = ops?.getAttribute("data-approve-label") || shortKeyLabel(key);
+        stageApproval(key, to, label);
+        closeAllApproveMenus();
+      });
+    });
+    panel.querySelectorAll("[data-clear-field-pick]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        paintFieldPick(box, null);
+      });
+    });
+  }
+
   function bindDiffTabs(root) {
     root.querySelectorAll(".json-diff").forEach((box) => {
       box.querySelectorAll("[data-diff-tab]").forEach((tab) => {
@@ -801,6 +1002,16 @@
           box.querySelectorAll("[data-diff-pane]").forEach((p) => {
             p.classList.toggle("active", p.getAttribute("data-diff-pane") === name);
           });
+        });
+      });
+
+      if (box.getAttribute("data-has-field-pick") !== "1") return;
+      box.querySelectorAll("[data-json-path]").forEach((tok) => {
+        tok.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const path = tok.getAttribute("data-json-path");
+          paintFieldPick(box, path);
         });
       });
     });
@@ -1339,6 +1550,7 @@
     await ensureProjectCtx();
     const route = parseRoute();
     if (route.name !== "record") stopPoll();
+    diffPayloads.clear();
     try {
       if (route.name === "baseline") await renderBaseline();
       else if (route.name === "record") await renderRecord(route);
