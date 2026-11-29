@@ -10,8 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Version comes from package.json "packageManager" (avoid dual pins).
       - uses: pnpm/action-setup@v4
-        # version from package.json "packageManager" (avoid dual version conflict)
       - uses: actions/setup-node@v4
         with:
           node-version: 22
