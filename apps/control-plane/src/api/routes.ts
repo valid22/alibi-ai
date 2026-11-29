@@ -112,8 +112,10 @@ api.post("/sessions/:id/stop", (req, res) => {
 
 api.get("/runs", (req, res) => {
   const projectId = req.query.projectId as string | undefined;
+  const caseId = req.query.caseId as string | undefined;
   let runs = [...db.runs.values()];
   if (projectId) runs = runs.filter((r) => r.projectId === projectId);
+  if (caseId) runs = runs.filter((r) => r.caseId === caseId);
   res.json(runs);
 });
 

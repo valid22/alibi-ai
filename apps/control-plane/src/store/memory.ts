@@ -93,10 +93,32 @@ export function seedDemoProject(): Project {
       {
         id: randomUUID(),
         order: 1,
-        request: { method: "GET", path: "/menu" },
-        response: { status: 200 },
+        request: {
+          method: "GET",
+          path: "/menu",
+          headers: {
+            "x-alibi-sandbox": "1",
+            accept: "application/json",
+          },
+        },
+        response: {
+          status: 200,
+          body: {
+            items: [
+              { id: "latte", name: "Latte", priceCents: 450 },
+              { id: "espresso", name: "Espresso", priceCents: 300 },
+            ],
+          },
+        },
         mutations: [],
-        reads: [{ plugin: "redis", op: "GET", target: "menu:v1" }],
+        reads: [
+          {
+            plugin: "redis",
+            op: "GET",
+            target: "menu:v1",
+            result: [{ id: "latte", name: "Latte", priceCents: 450 }],
+          },
+        ],
         assertions: [
           { id: randomUUID(), path: "reads[0].result", kind: "exists" },
         ],
@@ -108,11 +130,36 @@ export function seedDemoProject(): Project {
         request: {
           method: "POST",
           path: "/orders",
+          headers: {
+            "x-alibi-sandbox": "1",
+            "content-type": "application/json",
+          },
           body: { drinkId: "latte", qty: 1 },
         },
-        response: { status: 201 },
+        response: {
+          status: 201,
+          body: { id: "ord_1", drinkId: "latte", qty: 1, status: "open" },
+        },
         mutations: [
-          { plugin: "postgres", op: "INSERT", target: "orders", after: { status: "open" } },
+          {
+            plugin: "postgres",
+            op: "INSERT",
+            target: "orders",
+            before: null,
+            after: {
+              id: "ord_1",
+              drink_id: "latte",
+              qty: 1,
+              status: "open",
+            },
+          },
+          {
+            plugin: "redis",
+            op: "SET",
+            target: "order:ord_1",
+            before: null,
+            after: { status: "open" },
+          },
         ],
         reads: [],
         assertions: [
@@ -128,12 +175,43 @@ export function seedDemoProject(): Project {
       {
         id: randomUUID(),
         order: 3,
-        request: { method: "POST", path: "/orders/:id/pay" },
-        response: { status: 200 },
+        request: {
+          method: "POST",
+          path: "/orders/ord_1/pay",
+          headers: {
+            "x-alibi-sandbox": "1",
+            "content-type": "application/json",
+          },
+          body: {},
+        },
+        response: {
+          status: 200,
+          body: { id: "ord_1", drinkId: "latte", qty: 1, status: "paid" },
+        },
         mutations: [
-          { plugin: "postgres", op: "UPDATE", target: "orders", after: { status: "paid" } },
+          {
+            plugin: "postgres",
+            op: "UPDATE",
+            target: "orders",
+            before: { id: "ord_1", status: "open" },
+            after: { id: "ord_1", status: "paid" },
+          },
+          {
+            plugin: "redis",
+            op: "SET",
+            target: "order:ord_1",
+            before: { status: "open" },
+            after: { status: "paid" },
+          },
         ],
-        reads: [],
+        reads: [
+          {
+            plugin: "postgres",
+            op: "SELECT",
+            target: "orders",
+            result: [{ id: "ord_1", status: "paid" }],
+          },
+        ],
         assertions: [
           {
             id: randomUUID(),
@@ -164,10 +242,24 @@ export function seedDemoProject(): Project {
       {
         id: randomUUID(),
         order: 1,
-        request: { method: "GET", path: "/menu" },
-        response: { status: 200 },
+        request: {
+          method: "GET",
+          path: "/menu",
+          headers: { "x-alibi-sandbox": "1", accept: "application/json" },
+        },
+        response: {
+          status: 200,
+          body: { items: [{ id: "drip", name: "House Drip", priceCents: 250 }] },
+        },
         mutations: [],
-        reads: [{ plugin: "redis", op: "GET", target: "menu:v1" }],
+        reads: [
+          {
+            plugin: "redis",
+            op: "GET",
+            target: "menu:v1",
+            result: [{ id: "drip", name: "House Drip", priceCents: 250 }],
+          },
+        ],
         assertions: [
           { id: randomUUID(), path: "response.status", kind: "equals", expected: 200 },
         ],
