@@ -29,9 +29,9 @@ See [docs/developer-quickstart.md](./docs/developer-quickstart.md).
 ## Guidelines
 
 - Prefer changes that match the locked architecture in [docs/architecture-mvp.md](./docs/architecture-mvp.md).
-- Keep README / docs honest about stubs vs implemented behavior ([docs/sdk-guide.md](./docs/sdk-guide.md)).
+- Keep README / docs honest about stubs vs implemented behavior ([docs/sdk-guide.md](./docs/sdk-guide.md) is the status source of truth).
 - V1 direction is **verify-live** mutation contracts on real sandbox stores — not mocking SQL/Redis away for replay.
-- Node packages: workspace `pnpm` filters under `packages/` and `apps/`. Python: `python/alibi_sdk`.
+- Node packages: workspace `pnpm` filters under `packages/` and `apps/`. Python: `python/alibi_sdk` (middleware only; no SQL/Redis plugins yet).
 - Do not publish packages or change the license without maintainers.
 
 ## Pull requests
