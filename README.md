@@ -10,84 +10,86 @@ Alibi records ordered inbound API calls with in-span SQL/Redis mutations and sel
 
 Not a request/response client. Not mock-replay of your database. Backend SDK capture only; you bring your own staging sandbox.
 
-→ Positioning vs mock-replay tools: [docs/competitive-landscape.md](./docs/competitive-landscape.md)
+→ Positioning: [docs/competitive-landscape.md](./docs/competitive-landscape.md)
 
-## Why
-
-HTTP assertions prove the response looked right. They miss whether the order row landed, the inventory key decremented, or the cache invalidation ran.
-
-Alibi treats those side effects as the contract:
-
-1. Pin a versioned **Baseline** (SQL + Redis snapshot).
-2. **Record** a journey as ordered **Steps** (one inbound API = one step + span observations).
-3. **Verify-live** after baseline restore — re-hit real sandbox stores and diff touched rows/keys.
-4. On fail: approve the new golden, re-record the path, suppress a volatile field, or fix the code.
-
-## Architecture
-
-```
-Control plane (cases · baselines · record · runs)
-        │ API
-        ▼
-Target app + Alibi SDK (BYO staging)
-   middleware: off | record | verify
-   plugins: sql · redis  →  sandbox SQL / Redis
-```
-
-Domain: `Workspace → Project → (Baseline[] · Suite → Case → Step[] · Run[])`.
-
-## Quickstart
-
-Requires Node 20+ and [pnpm](https://pnpm.io) 9+. Postgres/Redis are **not** required for the local demo (plugins are stubs; demo state is in-memory).
+## Quickstart (Python + Docker)
 
 ```bash
 git clone https://github.com/valid22/alibi-ai.git
 cd alibi-ai
-pnpm install
-pnpm build
+docker compose up --build
 ```
 
-Two terminals:
+| Service | URL |
+|---------|-----|
+| Control plane UI + API | http://127.0.0.1:4100 |
+| Demo coffee (FastAPI) | http://127.0.0.1:4200 |
+| Postgres sandbox DB | `postgres://alibi:alibi@127.0.0.1:5432/alibi_sandbox` (schema `alibi_sandbox`) |
+| Redis sandbox | `redis://127.0.0.1:6379/1` (prefix `alibi:`) |
+
+Smoke record → verify:
 
 ```bash
-pnpm --filter @alibi/control-plane dev   # http://127.0.0.1:4100
-pnpm --filter @alibi/demo-coffee dev     # http://127.0.0.1:4200
+./scripts/smoke_record_verify.sh
 ```
 
-Open the control plane at http://127.0.0.1:4100 — browse seeded cases, record sessions, baselines, and sample runs. Full walkthrough: [docs/developer-quickstart.md](./docs/developer-quickstart.md).
+Mark sandbox traffic with `x-alibi-sandbox: 1` and `x-alibi-sandbox-id` from Record Start.
 
-SDK install shapes (Express / FastAPI) and the stub matrix: [docs/sdk-guide.md](./docs/sdk-guide.md).
+**Isolation modes (shipped):** (1) schema+prefix · (2) dedicated DB+Redis DB · (3) **warm pool (default)** · (4) per-session Docker (`docker-compose.sandbox.yml`). Roadmap: (5) k8s · (6) branch DBs. Concurrent recorders (Alice/Bob) each check out a distinct `sandboxId`.
+
+## SDK (Python-first)
+
+```bash
+pip install -e "python/alibi_sdk[plugins]"
+```
+
+```python
+from alibi_sdk import alibi, create_postgres_plugin, create_redis_plugin
+
+alibi.init(
+    project="my-service",
+    plugins=[
+        create_postgres_plugin(connection_string=os.environ["DATABASE_URL"]),
+        create_redis_plugin(url=os.environ["REDIS_URL"]),
+    ],
+)
+app.middleware("http")(alibi.middleware)
+```
+
+Use plugin wrappers (`sql.execute` / `redis.set`, …) inside handlers so mutations and span reads are observed. Env: `ALIBI_MODE`, `ALIBI_CONTROL_PLANE_URL`, `ALIBI_SESSION_ID` / `ALIBI_RUN_ID` / `ALIBI_CASE_ID`, `ALIBI_SANDBOX_HEADER`.
+
+Node Express middleware (`@alibi/sdk-node`) uploads steps / reports verify results the same way; SQL/Redis **Node plugins remain stubs** (Python plugins are the reference).
+
+Details: [docs/sdk-guide.md](./docs/sdk-guide.md) · [docs/developer-quickstart.md](./docs/developer-quickstart.md)
 
 ## Repository layout
 
 ```
 apps/
-  control-plane/     Case-first UI + API (in-memory store)
-  demo-coffee/       Sample Express target app
+  control-plane/     Case-first UI + API (memory + optional ALIBI_DATA_DIR JSON)
+  demo-coffee-py/    FastAPI coffee shop (Postgres + Redis) — primary demo
+  demo-coffee/       Express sample (in-memory; SDK upload wired)
 packages/
   domain/            Shared types
-  plugin-contract/   Plugin ops: snapshot · observe · diff · restore
+  plugin-contract/   snapshot · observe · diff · restore
   plugin-sql/        PostgreSQL plugin stub (Node)
   plugin-redis/      Redis plugin stub (Node)
-  sdk-node/          Express middleware stub
+  sdk-node/          Express middleware (record/verify → control plane)
 python/
-  alibi_sdk/         FastAPI middleware stub (no SQL/Redis plugins yet)
-docs/                Architecture, SDK guide, quickstart, landscape
+  alibi_sdk/         FastAPI SDK + real SQL/Redis plugins + pytest
+docker-compose.yml   demo + Postgres + Redis + control plane
+docs/
 ```
 
 ## Status
 
-**Early alpha.** The monorepo builds and CI runs. Shapes exist; most of the verify-live data path is still stubbed.
-
-| Works today | Not yet |
-|-------------|---------|
-| Monorepo build + typecheck + Python middleware tests | Real SQL/Redis observe, snapshot, restore |
-| Express + FastAPI middleware (`off`/`record`/`verify`, span headers) | SDK → control plane step upload |
-| Node plugin contract + SQL/Redis factory stubs | Python SQL/Redis plugins |
-| Control plane: in-memory projects/suites/cases/baselines/runs; record session API | Persisted store; baseline capture/restore APIs |
-| Case-first UI: Cases / Record / Baseline / Runs; field-pick diffs; floating approval queue (client-side) | Approve / re-record / verify-live backend APIs |
-| Demo coffee sample app | Published npm / PyPI packages |
-| | Hosted envs, UI/DOM recording, extra plugins |
+| Works | Gaps / deferred |
+|-------|-----------------|
+| Python SDK record + verify (observe, upload, baseline restore, diff, report) | Node SQL/Redis real drivers (follow-up) |
+| Python Postgres + Redis plugins (schema / DB+prefix isolation) | Hosted envs, UI/DOM recording |
+| Control plane: sessions, save-case, baselines+snapshot, runs, approve, re-record, verify-live orchestration | Auth / multi-user workspaces |
+| FastAPI demo + `docker compose up` sandbox | Published npm / PyPI |
+| Optional `ALIBI_DATA_DIR` JSON persistence for CP | Richer ignore-rule engine |
 
 Locked product decisions: [docs/architecture-mvp.md](./docs/architecture-mvp.md).
 
@@ -95,15 +97,10 @@ Locked product decisions: [docs/architecture-mvp.md](./docs/architecture-mvp.md)
 
 | Doc | Contents |
 |-----|----------|
-| [docs/README.md](./docs/README.md) | Docs index |
-| [Developer quickstart](./docs/developer-quickstart.md) | Clone → run → explore UI / record a step |
-| [SDK guide](./docs/sdk-guide.md) | Integration, modes, stub matrix |
-| [Architecture & MVP](./docs/architecture-mvp.md) | Domain model, scope, build order |
-| [Competitive landscape](./docs/competitive-landscape.md) | Verify-live vs mock-replay positioning |
-
-## Contributing
-
-See [CONTRIBUTING.md](./CONTRIBUTING.md). Issues and PRs welcome; keep docs accurate to what the code does today.
+| [Developer quickstart](./docs/developer-quickstart.md) | Compose + record → verify |
+| [SDK guide](./docs/sdk-guide.md) | Integration + honesty matrix |
+| [Architecture & MVP](./docs/architecture-mvp.md) | Domain model, scope |
+| [Competitive landscape](./docs/competitive-landscape.md) | Verify-live vs mock-replay |
 
 ## License
 

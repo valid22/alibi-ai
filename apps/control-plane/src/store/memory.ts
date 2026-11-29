@@ -1,31 +1,107 @@
 /**
- * In-memory store for the control-plane skeleton.
- * TODO: persist projects/suites/cases/baselines/runs (SQLite or Postgres).
+ * In-memory store for the control plane.
+ * Optional JSON persistence via ALIBI_DATA_DIR.
  */
 
 import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import type {
   Baseline,
   Case,
   Project,
   RecordSession,
   Run,
+  Sandbox,
+  SandboxPoolConfig,
   Step,
+  StepDiff,
   Suite,
 } from "@alibi/domain";
 
 const now = () => new Date().toISOString();
 
+export type BaselineWithSnapshot = Baseline & {
+  /** Inline plugin snapshot payloads (SQL tables / Redis keys). */
+  snapshot?: Record<string, unknown>;
+};
+
+export type RunWithActuals = Run & {
+  stepActuals?: Array<{
+    stepId?: string;
+    order?: number;
+    actual?: unknown;
+  }>;
+};
+
 export const db = {
   projects: new Map<string, Project>(),
   suites: new Map<string, Suite>(),
   cases: new Map<string, Case>(),
-  baselines: new Map<string, Baseline>(),
+  baselines: new Map<string, BaselineWithSnapshot>(),
   sessions: new Map<string, RecordSession>(),
-  runs: new Map<string, Run>(),
+  runs: new Map<string, RunWithActuals>(),
+  sandboxes: new Map<string, Sandbox>(),
+  poolConfigs: new Map<string, SandboxPoolConfig>(),
 };
 
+const dataDir = process.env.ALIBI_DATA_DIR;
+
+function persistPath(): string | null {
+  if (!dataDir) return null;
+  return path.join(dataDir, "control-plane.json");
+}
+
+export function persist(): void {
+  const file = persistPath();
+  if (!file) return;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const payload = {
+    projects: [...db.projects.entries()],
+    suites: [...db.suites.entries()],
+    cases: [...db.cases.entries()],
+    baselines: [...db.baselines.entries()],
+    sessions: [...db.sessions.entries()],
+    runs: [...db.runs.entries()],
+    sandboxes: [...db.sandboxes.entries()],
+    poolConfigs: [...db.poolConfigs.entries()],
+  };
+  fs.writeFileSync(file, JSON.stringify(payload, null, 2));
+}
+
+export function loadPersisted(): boolean {
+  const file = persistPath();
+  if (!file || !fs.existsSync(file)) return false;
+  try {
+    const raw = JSON.parse(fs.readFileSync(file, "utf8")) as {
+      projects: [string, Project][];
+      suites: [string, Suite][];
+      cases: [string, Case][];
+      baselines: [string, BaselineWithSnapshot][];
+      sessions: [string, RecordSession][];
+      runs: [string, RunWithActuals][];
+      sandboxes?: [string, Sandbox][];
+      poolConfigs?: [string, SandboxPoolConfig][];
+    };
+    db.projects = new Map(raw.projects);
+    db.suites = new Map(raw.suites);
+    db.cases = new Map(raw.cases);
+    db.baselines = new Map(raw.baselines);
+    db.sessions = new Map(raw.sessions ?? []);
+    db.runs = new Map(raw.runs);
+    db.sandboxes = new Map(raw.sandboxes ?? []);
+    db.poolConfigs = new Map(raw.poolConfigs ?? []);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function seedDemoProject(): Project {
+  if (loadPersisted() && db.projects.has("demo-coffee")) {
+    return db.projects.get("demo-coffee")!;
+  }
+
   const project: Project = {
     id: "demo-coffee",
     workspaceId: "default",
@@ -35,15 +111,44 @@ export function seedDemoProject(): Project {
   };
   db.projects.set(project.id, project);
 
-  const baseline: Baseline = {
+  const baseline: BaselineWithSnapshot = {
     id: randomUUID(),
     projectId: project.id,
     version: 3,
     label: "menu + empty orders",
-    schemaFingerprint: "pg:public+redis:1",
+    schemaFingerprint: "pg:alibi_sandbox+redis:1",
     storageRefs: {
       sql: "baselines/demo-coffee/v3.sql",
       redis: "baselines/demo-coffee/v3.rdb",
+    },
+    snapshot: {
+      postgres: {
+        tables: {
+          menu_items: [
+            { id: "latte", name: "Latte", price_cents: 450 },
+            { id: "espresso", name: "Espresso", price_cents: 300 },
+            { id: "drip", name: "House Drip", price_cents: 250 },
+          ],
+          orders: [],
+          payments: [],
+        },
+      },
+      redis: {
+        keys: {
+          "menu:v1": {
+            type: "string",
+            value: [
+              { id: "latte", name: "Latte", priceCents: 450 },
+              { id: "espresso", name: "Espresso", priceCents: 300 },
+              { id: "drip", name: "House Drip", priceCents: 250 },
+            ],
+          },
+          "seq:ord": { type: "string", value: "0" },
+          "seq:pay": { type: "string", value: "0" },
+        },
+        prefix: "alibi:",
+        db: 1,
+      },
     },
     createdAt: now(),
   };
@@ -51,12 +156,12 @@ export function seedDemoProject(): Project {
   project.activeBaselineId = baseline.id;
   project.updatedAt = now();
 
-  const prior: Baseline = {
+  const prior: BaselineWithSnapshot = {
     id: randomUUID(),
     projectId: project.id,
     version: 2,
     label: "pre-tax fields",
-    schemaFingerprint: "pg:public+redis:1",
+    schemaFingerprint: "pg:alibi_sandbox+redis:1",
     storageRefs: { sql: "baselines/demo-coffee/v2.sql" },
     createdAt: now(),
   };
@@ -107,6 +212,7 @@ export function seedDemoProject(): Project {
             items: [
               { id: "latte", name: "Latte", priceCents: 450 },
               { id: "espresso", name: "Espresso", priceCents: 300 },
+              { id: "drip", name: "House Drip", priceCents: 250 },
             ],
           },
         },
@@ -116,7 +222,11 @@ export function seedDemoProject(): Project {
             plugin: "redis",
             op: "GET",
             target: "menu:v1",
-            result: [{ id: "latte", name: "Latte", priceCents: 450 }],
+            result: [
+              { id: "latte", name: "Latte", priceCents: 450 },
+              { id: "espresso", name: "Espresso", priceCents: 300 },
+              { id: "drip", name: "House Drip", priceCents: 250 },
+            ],
           },
         ],
         assertions: [
@@ -158,7 +268,7 @@ export function seedDemoProject(): Project {
             op: "SET",
             target: "order:ord_1",
             before: null,
-            after: { status: "open" },
+            after: { status: "open", drinkId: "latte", qty: 1 },
           },
         ],
         reads: [],
@@ -249,7 +359,13 @@ export function seedDemoProject(): Project {
         },
         response: {
           status: 200,
-          body: { items: [{ id: "drip", name: "House Drip", priceCents: 250 }] },
+          body: {
+            items: [
+              { id: "latte", name: "Latte", priceCents: 450 },
+              { id: "espresso", name: "Espresso", priceCents: 300 },
+              { id: "drip", name: "House Drip", priceCents: 250 },
+            ],
+          },
         },
         mutations: [],
         reads: [
@@ -257,7 +373,11 @@ export function seedDemoProject(): Project {
             plugin: "redis",
             op: "GET",
             target: "menu:v1",
-            result: [{ id: "drip", name: "House Drip", priceCents: 250 }],
+            result: [
+              { id: "latte", name: "Latte", priceCents: 450 },
+              { id: "espresso", name: "Espresso", priceCents: 300 },
+              { id: "drip", name: "House Drip", priceCents: 250 },
+            ],
           },
         ],
         assertions: [
@@ -271,7 +391,7 @@ export function seedDemoProject(): Project {
   };
   db.cases.set(menuCase.id, menuCase);
 
-  const passedRun: Run = {
+  const passedRun: RunWithActuals = {
     id: randomUUID(),
     projectId: project.id,
     caseId: demoCase.id,
@@ -286,7 +406,7 @@ export function seedDemoProject(): Project {
     startedAt: now(),
     finishedAt: now(),
   };
-  const failedRun: Run = {
+  const failedRun: RunWithActuals = {
     id: randomUUID(),
     projectId: project.id,
     caseId: demoCase.id,
@@ -316,19 +436,24 @@ export function seedDemoProject(): Project {
   db.runs.set(passedRun.id, passedRun);
   db.runs.set(failedRun.id, failedRun);
 
+  // Warm pool is seeded lazily via sandbox.seedSandboxPool to avoid circular import.
+  persist();
   return project;
 }
 
 export function startSession(projectId: string, suiteId?: string): RecordSession {
+  // Prefer startSessionWithSandbox from ./sandbox.js for isolation-aware Record.
   const session: RecordSession = {
     id: randomUUID(),
     projectId,
     suiteId,
     status: "recording",
     steps: [],
+    isolationMode: "warm_pool",
     startedAt: now(),
   };
   db.sessions.set(session.id, session);
+  persist();
   return session;
 }
 
@@ -343,6 +468,7 @@ export function appendStep(sessionId: string, step: Omit<Step, "id" | "order">):
     order: session.steps.length + 1,
   };
   session.steps.push(full);
+  persist();
   return full;
 }
 
@@ -351,5 +477,211 @@ export function stopSession(sessionId: string): RecordSession {
   if (!session) throw new Error("session not found");
   session.status = "stopped";
   session.stoppedAt = now();
+  persist();
+  return session;
+}
+
+
+export function saveCaseFromSession(
+  sessionId: string,
+  opts: { name: string; suiteId?: string; tags?: string[] },
+): Case {
+  const session = db.sessions.get(sessionId);
+  if (!session) throw new Error("session not found");
+  if (session.status === "recording") {
+    session.status = "stopped";
+    session.stoppedAt = now();
+  }
+  const project = db.projects.get(session.projectId);
+  if (!project) throw new Error("project not found");
+
+  let suiteId = opts.suiteId ?? session.suiteId;
+  if (!suiteId) {
+    const existing = [...db.suites.values()].find((s) => s.projectId === project.id);
+    if (existing) suiteId = existing.id;
+    else {
+      const suite: Suite = {
+        id: randomUUID(),
+        projectId: project.id,
+        name: "recorded",
+        createdAt: now(),
+      };
+      db.suites.set(suite.id, suite);
+      suiteId = suite.id;
+    }
+  }
+
+  const active = project.activeBaselineId
+    ? db.baselines.get(project.activeBaselineId)
+    : undefined;
+
+  const c: Case = {
+    id: randomUUID(),
+    suiteId,
+    projectId: project.id,
+    name: opts.name,
+    tags: opts.tags ?? ["recorded"],
+    owner: "sdk",
+    caseVersion: 1,
+    baselineVersion: active?.version ?? 1,
+    schemaFingerprint: active?.schemaFingerprint,
+    steps: session.steps.map((s) => ({ ...s })),
+    createdAt: now(),
+    updatedAt: now(),
+  };
+  db.cases.set(c.id, c);
+  persist();
+  return c;
+}
+
+export function captureBaseline(
+  projectId: string,
+  opts: {
+    label?: string;
+    schemaFingerprint?: string;
+    storageRefs?: Baseline["storageRefs"];
+    snapshot?: Record<string, unknown>;
+  },
+): BaselineWithSnapshot {
+  const project = db.projects.get(projectId);
+  if (!project) throw new Error("project not found");
+  const versions = [...db.baselines.values()]
+    .filter((b) => b.projectId === projectId)
+    .map((b) => b.version);
+  const version = (versions.length ? Math.max(...versions) : 0) + 1;
+  const baseline: BaselineWithSnapshot = {
+    id: randomUUID(),
+    projectId,
+    version,
+    label: opts.label ?? `baseline v${version}`,
+    schemaFingerprint: opts.schemaFingerprint,
+    storageRefs: opts.storageRefs ?? {},
+    snapshot: opts.snapshot,
+    createdAt: now(),
+  };
+  db.baselines.set(baseline.id, baseline);
+  project.activeBaselineId = baseline.id;
+  project.updatedAt = now();
+  persist();
+  return baseline;
+}
+
+export function activateBaseline(baselineId: string): BaselineWithSnapshot {
+  const baseline = db.baselines.get(baselineId);
+  if (!baseline) throw new Error("baseline not found");
+  const project = db.projects.get(baseline.projectId);
+  if (!project) throw new Error("project not found");
+  project.activeBaselineId = baseline.id;
+  project.updatedAt = now();
+  persist();
+  return baseline;
+}
+
+export function startRun(
+  projectId: string,
+  opts: { caseId: string; baselineVersion?: number; mode?: "record" | "verify" },
+): RunWithActuals {
+  const project = db.projects.get(projectId);
+  if (!project) throw new Error("project not found");
+  const c = db.cases.get(opts.caseId);
+  if (!c || c.projectId !== projectId) throw new Error("case not found");
+  const active = project.activeBaselineId
+    ? db.baselines.get(project.activeBaselineId)
+    : undefined;
+  const run: RunWithActuals = {
+    id: randomUUID(),
+    projectId,
+    caseId: opts.caseId,
+    mode: opts.mode ?? "verify",
+    status: "running",
+    baselineVersion: opts.baselineVersion ?? active?.version ?? c.baselineVersion,
+    stepResults: [],
+    stepActuals: [],
+    startedAt: now(),
+  };
+  db.runs.set(run.id, run);
+  persist();
+  return run;
+}
+
+export function appendRunStep(
+  runId: string,
+  result: {
+    stepId?: string;
+    order?: number;
+    passed: boolean;
+    diffs?: StepDiff["diffs"];
+    actual?: unknown;
+  },
+): RunWithActuals {
+  const run = db.runs.get(runId);
+  if (!run) throw new Error("run not found");
+  if (run.status !== "running" && run.status !== "pending") {
+    throw new Error("run not active");
+  }
+  run.status = "running";
+  const stepId = result.stepId ?? randomUUID();
+  run.stepResults.push({
+    stepId,
+    passed: result.passed,
+    diffs: result.diffs ?? [],
+  });
+  run.stepActuals = run.stepActuals ?? [];
+  run.stepActuals.push({
+    stepId,
+    order: result.order,
+    actual: result.actual,
+  });
+  persist();
+  return run;
+}
+
+export function finishRun(
+  runId: string,
+  opts?: { status?: Run["status"] },
+): RunWithActuals {
+  const run = db.runs.get(runId);
+  if (!run) throw new Error("run not found");
+  const inferred =
+    run.stepResults.length > 0 && run.stepResults.every((s) => s.passed)
+      ? "passed"
+      : "failed";
+  run.status = opts?.status ?? inferred;
+  run.finishedAt = now();
+  persist();
+  return run;
+}
+
+export function approveCaseFromRun(caseId: string, runId: string): Case {
+  const c = db.cases.get(caseId);
+  if (!c) throw new Error("case not found");
+  const run = db.runs.get(runId);
+  if (!run || run.caseId !== caseId) throw new Error("run not found for case");
+  const actuals = run.stepActuals ?? [];
+  for (const a of actuals) {
+    const step =
+      c.steps.find((s) => s.id === a.stepId) ||
+      (a.order ? c.steps.find((s) => s.order === a.order) : undefined);
+    if (!step || !a.actual || typeof a.actual !== "object") continue;
+    const actual = a.actual as {
+      response?: Step["response"];
+      mutations?: Step["mutations"];
+      reads?: Step["reads"];
+    };
+    if (actual.response) step.response = actual.response;
+    if (actual.mutations) step.mutations = actual.mutations;
+    if (actual.reads) step.reads = actual.reads;
+  }
+  c.caseVersion += 1;
+  c.updatedAt = now();
+  persist();
+  return c;
+}
+
+export function startReRecordSession(caseId: string): RecordSession {
+  const c = db.cases.get(caseId);
+  if (!c) throw new Error("case not found");
+  // Routes should prefer startSessionWithSandbox; this fallback keeps suite id.
+  const session = startSession(c.projectId, c.suiteId);
   return session;
 }

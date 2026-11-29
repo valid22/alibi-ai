@@ -1,24 +1,49 @@
 # alibi-sdk (Python)
 
-FastAPI / Starlette middleware stub for [Alibi.AI](https://github.com/valid22/alibi-ai).
+FastAPI middleware for Alibi.AI — **record** and **verify-live** with PostgreSQL + Redis plugins.
 
 ```python
-from alibi_sdk import alibi
+import os
 from fastapi import FastAPI
+from alibi_sdk import alibi, create_postgres_plugin, create_redis_plugin
 
-alibi.init(project="demo", plugins=[])
+alibi.init(
+    project="demo-coffee",
+    plugins=[
+        create_postgres_plugin(connection_string=os.environ["DATABASE_URL"]),
+        create_redis_plugin(url=os.environ["REDIS_URL"], db=1, prefix="alibi:"),
+    ],
+    control_plane_url=os.environ.get("ALIBI_CONTROL_PLANE_URL"),
+)
+
 app = FastAPI()
 app.middleware("http")(alibi.middleware)
 ```
 
-`ALIBI_MODE=off|record|verify` (default `off`). Creates request spans and sets `x-alibi-span-id` in `record` / `verify`; does not upload steps or observe stores.
+## Modes
 
-There are no Postgres/Redis plugin packages on the Python side yet (Node stubs live under `packages/plugin-sql` and `packages/plugin-redis` in the monorepo).
+| `ALIBI_MODE` | Behavior |
+|--------------|----------|
+| `off` (default) | No-op |
+| `record` | Observe plugins; `POST /api/sessions/:id/steps` when `ALIBI_SESSION_ID` / `x-alibi-session-id` set |
+| `verify` | Restore baseline once per run; diff vs case steps; `POST /api/runs/:id/steps` |
 
-Install from the repo root:
+Sandbox traffic must send `x-alibi-sandbox: 1`. Per-request `x-alibi-mode: verify|record` overrides process mode for sandbox calls (used by control-plane verify-live).
+
+## Plugins
+
+Use the wrapped clients so observations attach to the request span:
+
+- `postgres.execute` / `postgres.fetch` / `postgres.fetchrow`
+- `redis.get` / `redis.set` / `redis.delete` / …
+
+Isolation: dedicated SQL schema (default `alibi_sandbox`) + Redis DB index / key prefix.
+
+## Install
 
 ```bash
-pip install -e "python/alibi_sdk[dev]"
+pip install -e "python/alibi_sdk[dev]"     # tests + plugins
+pip install -e "python/alibi_sdk[plugins]" # asyncpg + redis only
 ```
 
-Full integration notes and stub matrix: [docs/sdk-guide.md](../../docs/sdk-guide.md).
+Full guide: [docs/sdk-guide.md](../../docs/sdk-guide.md).

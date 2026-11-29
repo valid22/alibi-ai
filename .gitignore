@@ -13,3 +13,5 @@ venv/
 htmlcov/
 .turbo/
 .pnpm-store/
+
+.alibi-data/
