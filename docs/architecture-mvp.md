@@ -1,8 +1,6 @@
 # Alibi.AI — Architecture & MVP Plan
 
-> [Docs index](./README.md) · [SDK guide](./sdk-guide.md) · [Quickstart](./developer-quickstart.md)
-
-Locked decisions from product discussion (2026-11-28). Implementation status belongs in the [SDK guide](./sdk-guide.md), not here.
+Locked decisions from product discussion (2026-11-28).
 
 ## Product thesis
 
@@ -16,9 +14,13 @@ Not a Postman clone. Backend capture only. Open source; BYO staging.
 |--------|----------|
 | Capture | Process boundary (SDK in backend); browser only drives the app |
 | Step model | One inbound API = one step; plugins attach via request/trace span |
-| Isolation | Mode flag + sandbox marker; dedicated SQL schema/DB + Redis DB/prefix |
+| Isolation | Mode flag + sandbox marker; **multi-recorder** = one sandbox session per Record (Alice ≠ Bob) |
+| Isolation modes | **(1)** schema + Redis prefix · **(2)** dedicated DB + Redis DB · **(3)** warm sandbox pool · **(4)** per-session Docker · roadmap **(5)** k8s Job/Pod · **(6)** branch DBs |
+| Default mode | **(3) warm pool** — checkout a pre-warmed (1) or (2) sandbox on Record Start |
+| Ship now | Modes **1, 2, 3, and 4** (SDK + control plane must support all four; nothing “optional”) |
+| Later | Modes **5** (k8s) and **6** (branchable Postgres + Redis prefix) |
 | Data plane | Explicit versioned **Baseline** snapshots; reset-to-baseline (not shared human staging) |
-| Reset | Prefer restore snapshot; spin new containers when isolation/deps change |
+| Reset | Prefer restore snapshot into checked-out sandbox; mode 4 spins/recycles per-session containers |
 | Mutations | All state-changing ops (insert/update/delete/truncate/DDL-in-span, Redis SET/DEL/…) |
 | Reads | Only queries issued in the span |
 | Diff scope | Touched rows/keys + optional watch lists |
@@ -48,8 +50,8 @@ Workspace
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│  Alibi Control Plane                                    │
-│  Cases · Baseline · Record · Runs · approve/re-record   │
+│  Alibi Control Plane (app)                              │
+│  UI · case store · baselines · runs · approve/re-record │
 └──────────────────────────┬──────────────────────────────┘
                            │ API
 ┌──────────────────────────▼──────────────────────────────┐
@@ -69,18 +71,18 @@ Workspace
 - Sandbox traffic marker (header and/or tenant).
 - Framework middleware first: Express and FastAPI.
 - Plugin contract: `snapshot` · `observe` (mutations + reads) · `diff` · `restore` (baseline).
-- Node ships SQL/Redis plugin stubs; Python middleware exists without SQL/Redis plugin packages yet.
 
 ### Control plane
 
 Surfaces (one job each):
 
-1. **Cases** — browse suites/cases; case detail with step timeline, diffs, field-pick, staged approvals
-2. **Baseline** — active version, history (capture / reset when implemented)
-3. **Record** — Start → live steps → Stop
-4. **Runs** — step-level pass/fail diffs
+1. Projects / Suites — organize
+2. Baseline — active version, capture, reset
+3. Record — Start → Record/Stop; live step timeline
+4. Case detail — steps, asserts, ignore rules, approve / re-record
+5. Runs — step-level pass/fail diffs
 
-Primary visual: **case + step timeline** with mutation/read tables and visual diffs — not a metrics dashboard. Approvals stage into a floating queue before confirm (UI today; APIs later).
+Primary visual: **step timeline**, not a metrics dashboard.
 
 ## MVP scope
 
@@ -88,8 +90,8 @@ Primary visual: **case + step timeline** with mutation/read tables and visual di
 
 - Monorepo on GitHub (app + SDK packages + SQL/Redis plugins)
 - Control plane: projects, suites, cases, baselines, record session, runs
-- SDK: Node (Express) + Python (FastAPI) with shared concepts
-- Plugins: PostgreSQL + Redis (Node first)
+- SDK: Node (Express) + Python (FastAPI) stubs with shared concepts
+- Plugins: PostgreSQL + Redis
 - Baseline capture / activate / restore
 - Record → save case → verify-live → fail with diff → approve or re-record
 - Basic ignore rules (timestamps, ids)
@@ -106,13 +108,13 @@ Primary visual: **case + step timeline** with mutation/read tables and visual di
 
 ## Suggested build order
 
-1. ~~Domain types + case/baseline/run store schema~~ (types + in-memory store)
-2. ~~Plugin contract + SQL + Redis reference plugins~~ (Node stubs)
-3. ~~SDK middleware (record path) + sample coffee API~~ (spans only; no upload)
-4. ~~Control plane API + Record session + case-first UI~~ (seeded data; UI diffs/approvals)
-5. Real plugin observe / snapshot / restore
-6. SDK step upload + verify-live + approve/re-record APIs
-7. Persist control-plane store; polish ignore rules / baseline ops
+1. Domain types + case/baseline/run store schema
+2. Plugin contract + SQL + Redis reference plugins
+3. SDK middleware (record path) + sample coffee API
+4. Control plane API + Record/Stop session
+5. Verify-live + diff + approve/re-record
+6. Minimal UI (timeline-first)
+7. Docs: 3-line SDK quickstart + baseline ops
 
 ## Open for implementation (non-blocking)
 

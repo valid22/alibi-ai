@@ -1,0 +1,94 @@
+# Alibi.AI local sandbox stack
+#   docker compose up --build
+#
+# Isolation modes (architecture lock):
+#   (1) schema + Redis prefix — warm-pool default data plane
+#   (2) dedicated DB + Redis DB index — set ALIBI_POOL_DATA_PLANE=dedicated_db
+#   (3) warm sandbox pool — DEFAULT on Record Start (checkout)
+#   (4) per-session Docker — docker-compose.sandbox.yml via isolationMode=docker_session
+#
+# Mark traffic: x-alibi-sandbox: 1 and x-alibi-sandbox-id: <id from session>.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: alibi
+      POSTGRES_PASSWORD: alibi
+      POSTGRES_DB: alibi_sandbox
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - alibi_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U alibi -d alibi_sandbox"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  control-plane:
+    build:
+      context: .
+      dockerfile: apps/control-plane/Dockerfile
+    environment:
+      ALIBI_CP_HOST: 0.0.0.0
+      ALIBI_CP_PORT: "4100"
+      ALIBI_DATA_DIR: /data
+      DEMO_TARGET_URL: http://demo-coffee-py:4200
+      DATABASE_URL: postgres://alibi:alibi@postgres:5432/alibi_sandbox
+      ALIBI_ADMIN_DATABASE_URL: postgres://alibi:alibi@postgres:5432/alibi_sandbox
+      ALIBI_REDIS_BASE_URL: redis://redis:6379/0
+      ALIBI_POOL_SIZE: "4"
+      ALIBI_POOL_DATA_PLANE: schema_prefix
+      ALIBI_SANDBOX_COMPOSE_FILE: /repo/docker-compose.sandbox.yml
+    ports:
+      - "4100:4100"
+    volumes:
+      - alibi_cp_data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+      - .:/repo:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  demo-coffee-py:
+    build:
+      context: .
+      dockerfile: apps/demo-coffee-py/Dockerfile
+    environment:
+      DATABASE_URL: postgres://alibi:alibi@postgres:5432/alibi_sandbox
+      REDIS_URL: redis://redis:6379/1
+      ALIBI_SQL_SCHEMA: alibi_sandbox
+      ALIBI_REDIS_PREFIX: "alibi:"
+      ALIBI_REDIS_DB: "1"
+      ALIBI_CONTROL_PLANE_URL: http://control-plane:4100
+      ALIBI_PROJECT_ID: demo-coffee
+      ALIBI_MODE: record
+      ALIBI_SANDBOX_HEADER: x-alibi-sandbox
+    ports:
+      - "4200:4200"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      control-plane:
+        condition: service_started
+
+volumes:
+  alibi_pg_data:
+  alibi_cp_data:

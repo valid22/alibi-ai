@@ -9,14 +9,17 @@
   const crumbEl = document.getElementById("crumbs");
   const ctxEl = document.getElementById("project-ctx");
 
-  /** @type {{ sessionId: string | null, poll: number | null, lastSteps: any[], suiteId: string | null, caseId: string | null, mode: 'new' | 'rerecord' }} */
+  /** @type {{ sessionId: string | null, sandboxId: string | null, sandbox: any, poll: number | null, lastSteps: any[], suiteId: string | null, caseId: string | null, mode: 'new' | 'rerecord', recorder: string }} */
   const recordState = {
     sessionId: null,
+    sandboxId: null,
+    sandbox: null,
     poll: null,
     lastSteps: [],
     suiteId: null,
     caseId: null,
     mode: "new",
+    recorder: "ui",
   };
 
   /** @type {Map<string, 'pending' | 'approved' | 'rejected'>} */
@@ -1350,16 +1353,31 @@
       paint(data.status, recordState.lastSteps);
     };
     startBtn.onclick = async () => {
-      const body = recordState.suiteId ? JSON.stringify({ suiteId: recordState.suiteId }) : "{}";
+      const payload = {
+        suiteId: recordState.suiteId || undefined,
+        isolationMode: "warm_pool",
+        recorder: recordState.recorder || "ui",
+      };
       const data = await api(`/projects/${PROJECT_ID}/sessions`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body,
+        body: JSON.stringify(payload),
       });
       recordState.sessionId = data.id;
+      recordState.sandboxId = data.sandboxId || data.sandbox?.id || null;
+      recordState.sandbox = data.sandbox || null;
       window.__alibiSessionId = data.id;
+      window.__alibiSandboxId = recordState.sandboxId;
       recordState.lastSteps = [];
       paint("recording", []);
+      const chip = document.getElementById("rec-status");
+      if (chip && recordState.sandbox) {
+        const sb = recordState.sandbox;
+        chip.insertAdjacentHTML(
+          "afterend",
+          `<p class="stub-note" id="sandbox-meta">sandbox <code>${esc(sb.id.slice(0, 8))}</code> · ${esc(sb.mode)} · ${esc(sb.label || sb.dataPlane)}</p>`,
+        );
+      }
       stopPoll();
       recordState.poll = window.setInterval(refresh, 1000);
     };

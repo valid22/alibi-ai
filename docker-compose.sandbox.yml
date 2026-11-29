@@ -1,0 +1,56 @@
+# Per-session Docker stack (isolation mode 4).
+# Spun with:
+#   docker compose -f docker-compose.sandbox.yml -p alibi-sbx-<slot> up -d
+#
+# Ports injected by control-plane provisioner:
+#   ALIBI_SBX_PG_PORT, ALIBI_SBX_REDIS_PORT, ALIBI_SBX_APP_PORT
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: alibi
+      POSTGRES_PASSWORD: alibi
+      POSTGRES_DB: alibi_sandbox
+    ports:
+      - "${ALIBI_SBX_PG_PORT:-55432}:5432"
+    volumes:
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U alibi -d alibi_sandbox"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "${ALIBI_SBX_REDIS_PORT:-56379}:6379"
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  demo-coffee-py:
+    build:
+      context: .
+      dockerfile: apps/demo-coffee-py/Dockerfile
+    environment:
+      DATABASE_URL: postgres://alibi:alibi@postgres:5432/alibi_sandbox
+      REDIS_URL: redis://redis:6379/1
+      ALIBI_SQL_SCHEMA: alibi_sandbox
+      ALIBI_REDIS_PREFIX: "alibi:"
+      ALIBI_REDIS_DB: "1"
+      ALIBI_CONTROL_PLANE_URL: ${ALIBI_CONTROL_PLANE_URL:-http://host.docker.internal:4100}
+      ALIBI_PROJECT_ID: demo-coffee
+      ALIBI_MODE: record
+      ALIBI_SANDBOX_HEADER: x-alibi-sandbox
+    ports:
+      - "${ALIBI_SBX_APP_PORT:-54200}:4200"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy

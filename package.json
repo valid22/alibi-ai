@@ -10,7 +10,9 @@
     "typecheck": "pnpm -r --filter './packages/**' --filter './apps/**' run typecheck",
     "dev:control-plane": "pnpm --filter @alibi/control-plane dev",
     "dev:demo": "pnpm --filter @alibi/demo-coffee dev",
-    "test:python": "cd python/alibi_sdk && python3 -m pytest -q"
+    "test:python": "cd python/alibi_sdk && python3 -m pytest -q",
+    "dev:demo-py": "cd apps/demo-coffee-py && uvicorn app.main:app --reload --port 4200",
+    "smoke": "bash scripts/smoke_record_verify.sh"
   },
   "engines": {
     "node": ">=20"
