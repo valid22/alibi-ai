@@ -7,9 +7,15 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type {
+  Actor,
+  ApiKey,
+  AuditEvent,
   Baseline,
+  BaselineMigrateHook,
   Case,
+  CiVerifyJob,
   Project,
+  ProjectPolicy,
   RecordSession,
   Run,
   Sandbox,
@@ -43,6 +49,12 @@ export const db = {
   runs: new Map<string, RunWithActuals>(),
   sandboxes: new Map<string, Sandbox>(),
   poolConfigs: new Map<string, SandboxPoolConfig>(),
+  actors: new Map<string, Actor>(),
+  apiKeys: new Map<string, ApiKey>(),
+  auditEvents: new Map<string, AuditEvent>(),
+  policies: new Map<string, ProjectPolicy>(),
+  ciJobs: new Map<string, CiVerifyJob>(),
+  migrateHooks: new Map<string, BaselineMigrateHook[]>(),
 };
 
 const dataDir = process.env.ALIBI_DATA_DIR;
@@ -65,6 +77,12 @@ export function persist(): void {
     runs: [...db.runs.entries()],
     sandboxes: [...db.sandboxes.entries()],
     poolConfigs: [...db.poolConfigs.entries()],
+    actors: [...db.actors.entries()],
+    apiKeys: [...db.apiKeys.entries()],
+    auditEvents: [...db.auditEvents.entries()],
+    policies: [...db.policies.entries()],
+    ciJobs: [...db.ciJobs.entries()],
+    migrateHooks: [...db.migrateHooks.entries()],
   };
   fs.writeFileSync(file, JSON.stringify(payload, null, 2));
 }
@@ -82,6 +100,12 @@ export function loadPersisted(): boolean {
       runs: [string, RunWithActuals][];
       sandboxes?: [string, Sandbox][];
       poolConfigs?: [string, SandboxPoolConfig][];
+      actors?: [string, Actor][];
+      apiKeys?: [string, ApiKey][];
+      auditEvents?: [string, AuditEvent][];
+      policies?: [string, ProjectPolicy][];
+      ciJobs?: [string, CiVerifyJob][];
+      migrateHooks?: [string, BaselineMigrateHook[]][];
     };
     db.projects = new Map(raw.projects);
     db.suites = new Map(raw.suites);
@@ -91,6 +115,12 @@ export function loadPersisted(): boolean {
     db.runs = new Map(raw.runs);
     db.sandboxes = new Map(raw.sandboxes ?? []);
     db.poolConfigs = new Map(raw.poolConfigs ?? []);
+    db.actors = new Map(raw.actors ?? []);
+    db.apiKeys = new Map(raw.apiKeys ?? []);
+    db.auditEvents = new Map(raw.auditEvents ?? []);
+    db.policies = new Map(raw.policies ?? []);
+    db.ciJobs = new Map(raw.ciJobs ?? []);
+    db.migrateHooks = new Map(raw.migrateHooks ?? []);
     return true;
   } catch {
     return false;
@@ -484,7 +514,7 @@ export function stopSession(sessionId: string): RecordSession {
 
 export function saveCaseFromSession(
   sessionId: string,
-  opts: { name: string; suiteId?: string; tags?: string[] },
+  opts: { name: string; suiteId?: string; tags?: string[]; owner?: string },
 ): Case {
   const session = db.sessions.get(sessionId);
   if (!session) throw new Error("session not found");
@@ -515,13 +545,14 @@ export function saveCaseFromSession(
     ? db.baselines.get(project.activeBaselineId)
     : undefined;
 
+  // Saved cases are shared project-wide (Bob sees Alice's after save).
   const c: Case = {
     id: randomUUID(),
     suiteId,
     projectId: project.id,
     name: opts.name,
     tags: opts.tags ?? ["recorded"],
-    owner: "sdk",
+    owner: opts.owner ?? session.recorder ?? "sdk",
     caseVersion: 1,
     baselineVersion: active?.version ?? 1,
     schemaFingerprint: active?.schemaFingerprint,
@@ -652,7 +683,11 @@ export function finishRun(
   return run;
 }
 
-export function approveCaseFromRun(caseId: string, runId: string): Case {
+export function approveCaseFromRun(
+  caseId: string,
+  runId: string,
+  opts?: { approvedBy?: string },
+): Case {
   const c = db.cases.get(caseId);
   if (!c) throw new Error("case not found");
   const run = db.runs.get(runId);
@@ -673,6 +708,7 @@ export function approveCaseFromRun(caseId: string, runId: string): Case {
     if (actual.reads) step.reads = actual.reads;
   }
   c.caseVersion += 1;
+  if (opts?.approvedBy) c.owner = opts.approvedBy;
   c.updatedAt = now();
   persist();
   return c;

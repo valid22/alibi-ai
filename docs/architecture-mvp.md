@@ -116,8 +116,21 @@ Primary visual: **step timeline**, not a metrics dashboard.
 6. Minimal UI (timeline-first)
 7. Docs: 3-line SDK quickstart + baseline ops
 
+## Production foundations (shipped)
+
+| Area | Status |
+|------|--------|
+| Auth & tenancy | API keys; live Record private to recorder; cases/runs shared after save; approve audit |
+| Sandbox safety | Fail-closed header; connection pin (schema/DB/prefix) |
+| Baselines | Object-store refs + checksums + schema fingerprints + rebase/migrate hooks |
+| CI | Immediate verify-live (default Action) + queued batch; junit/SARIF |
+| Observability | Spans/metrics + secret redaction |
+| App coverage | SQLAlchemy plugin; Redis hashes/streams |
+| Policy | Retention, PII scrub, approve roles, env promotion |
+| Resilience / isolation 5–6 | Roadmap (not shipped) |
+
 ## Open for implementation (non-blocking)
 
 - Exact case JSON schema versioning
-- Baseline storage backend (filesystem vs object store in OSS)
-- Auth model for multi-user workspaces (single-user OK for first cut)
+- S3-compatible object-store adapter (FS backend ships now)
+- OIDC alongside API keys

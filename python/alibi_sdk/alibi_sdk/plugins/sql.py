@@ -14,7 +14,7 @@ from typing import Any, Optional, Sequence
 
 from ..context import SpanContext, get_buffer
 from ..plugin import Plugin, SnapshotHandle, empty_observe
-from ..sandbox import get_sandbox_binding
+from ..sandbox import connection_pin_key, get_sandbox_binding
 
 logger = logging.getLogger("alibi.plugin.sql")
 
@@ -57,12 +57,18 @@ class PostgresPlugin(Plugin):
 
     async def connect(self) -> Any:
         dsn = self.active_connection_string()
-        if dsn in self._pools:
-            return self._pools[dsn]
+        # Pin pool cache by DSN + schema/database so warm-pool slots never share.
+        cache_key = connection_pin_key(get_sandbox_binding(), kind="sql")
+        if cache_key == "sql:unbound":
+            cache_key = f"sql:{dsn}#{self.active_schema()}"
+        else:
+            cache_key = f"{cache_key}#{dsn}"
+        if cache_key in self._pools:
+            return self._pools[cache_key]
         import asyncpg
 
         pool = await asyncpg.create_pool(dsn, min_size=1, max_size=5)
-        self._pools[dsn] = pool
+        self._pools[cache_key] = pool
         await self.ensure_schema(pool=pool, schema=self.active_schema())
         return pool
 

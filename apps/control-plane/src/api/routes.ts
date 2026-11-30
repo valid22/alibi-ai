@@ -1,11 +1,10 @@
-import { Router } from "express";
-import type { IsolationMode } from "@alibi/domain";
+import { Router, type Request as ExpressRequest } from "express";
+import type { AuditAction, IsolationMode } from "@alibi/domain";
 import {
   activateBaseline,
   appendRunStep,
   appendStep,
   approveCaseFromRun,
-  captureBaseline,
   db,
   finishRun,
   seedDemoProject,
@@ -25,14 +24,103 @@ import {
   startSessionWithSandbox,
   warmPool,
 } from "../store/sandbox.js";
+import {
+  actorFromRequest,
+  appendAudit,
+  canApprove,
+  canViewSession,
+  listAudit,
+  mintApiKey,
+  seedAuth,
+} from "../store/auth.js";
+import {
+  applyRetention,
+  ensurePolicy,
+  promoteBaselineEnv,
+  scrubPii,
+  updatePolicy,
+} from "../store/policy.js";
+import {
+  captureBaselineToStore,
+  ensureDemoBaselineObjects,
+  listMigrateHooks,
+  rebaseBaseline,
+  verifyBaselineChecksum,
+} from "../store/baseline-store.js";
+import {
+  enqueueVerifyJob,
+  finalizeCiJob,
+  listCiJobs,
+  runCiJob,
+  runQueuedBatch,
+  toJunit,
+  toSarif,
+} from "../store/ci.js";
 
 seedDemoProject();
 seedSandboxPool("demo-coffee");
+seedAuth();
+ensurePolicy("demo-coffee");
+ensureDemoBaselineObjects("demo-coffee");
 
 export const api = Router();
 
+type AuthedRequest = ExpressRequest & {
+  alibiActor?: ReturnType<typeof actorFromRequest>;
+};
+
+api.use((req, _res, next) => {
+  const actor = actorFromRequest({
+    authorization: req.header("authorization") ?? undefined,
+    "x-alibi-api-key": req.header("x-alibi-api-key") ?? undefined,
+    "x-alibi-actor": req.header("x-alibi-actor") ?? undefined,
+  });
+  (req as AuthedRequest).alibiActor = actor;
+  next();
+});
+
 api.get("/health", (_req, res) => {
   res.json({ ok: true, service: "alibi-control-plane" });
+});
+
+api.get("/whoami", (req, res) => {
+  const actor = (req as AuthedRequest).alibiActor;
+  if (!actor) {
+    res.status(401).json({ error: "unauthorized" });
+    return;
+  }
+  res.json(actor);
+});
+
+api.get("/actors", (_req, res) => {
+  res.json([...db.actors.values()]);
+});
+
+api.post("/actors/:id/keys", (req, res) => {
+  try {
+    const { key, secret } = mintApiKey(req.params.id, {
+      label: req.body?.label,
+    });
+    res.status(201).json({
+      id: key.id,
+      prefix: key.prefix,
+      label: key.label,
+      secret,
+      createdAt: key.createdAt,
+    });
+  } catch (err) {
+    res.status(404).json({ error: (err as Error).message });
+  }
+});
+
+api.get("/audit", (req, res) => {
+  res.json(
+    listAudit({
+      projectId: req.query.projectId as string | undefined,
+      action: req.query.action as AuditAction | undefined,
+      limit: req.query.limit ? Number(req.query.limit) : undefined,
+    }),
+  );
 });
 
 api.get("/projects", (_req, res) => {
@@ -64,12 +152,23 @@ api.get("/projects/:id/baselines", (req, res) => {
 
 api.post("/projects/:id/baselines", (req, res) => {
   try {
-    const baseline = captureBaseline(req.params.id, {
+    const baseline = captureBaselineToStore(req.params.id, {
       label: req.body?.label,
       schemaFingerprint: req.body?.schemaFingerprint,
       storageRefs: req.body?.storageRefs,
       snapshot: req.body?.snapshot,
     });
+    const actor = (req as AuthedRequest).alibiActor;
+    if (actor) {
+      appendAudit({
+        actor,
+        projectId: req.params.id,
+        action: "capture_baseline",
+        targetType: "baseline",
+        targetId: baseline.id,
+        detail: { version: baseline.version },
+      });
+    }
     res.status(201).json(baseline);
   } catch (err) {
     res.status(400).json({ error: (err as Error).message });
@@ -79,9 +178,111 @@ api.post("/projects/:id/baselines", (req, res) => {
 api.post("/baselines/:id/activate", (req, res) => {
   try {
     const baseline = activateBaseline(req.params.id);
+    const actor = (req as AuthedRequest).alibiActor;
+    if (actor) {
+      appendAudit({
+        actor,
+        projectId: baseline.projectId,
+        action: "activate_baseline",
+        targetType: "baseline",
+        targetId: baseline.id,
+      });
+    }
     res.json(baseline);
   } catch (err) {
     res.status(404).json({ error: (err as Error).message });
+  }
+});
+
+api.get("/baselines/:id/checksum", (req, res) => {
+  res.json(verifyBaselineChecksum(req.params.id));
+});
+
+api.post("/projects/:id/baselines/rebase", (req, res) => {
+  try {
+    const result = rebaseBaseline(req.params.id, {
+      fromBaselineId: req.body?.fromBaselineId,
+      snapshot: req.body?.snapshot,
+      label: req.body?.label,
+      strategy: req.body?.strategy,
+      note: req.body?.note,
+    });
+    const actor = (req as AuthedRequest).alibiActor;
+    if (actor) {
+      appendAudit({
+        actor,
+        projectId: req.params.id,
+        action: "rebase_baseline",
+        targetType: "baseline",
+        targetId: result.baseline.id,
+        detail: { ...result.hook },
+      });
+    }
+    res.status(201).json(result);
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+  }
+});
+
+api.get("/projects/:id/baselines/migrate-hooks", (req, res) => {
+  res.json(listMigrateHooks(req.params.id));
+});
+
+api.get("/projects/:id/policy", (req, res) => {
+  if (!db.projects.get(req.params.id)) {
+    res.status(404).json({ error: "project not found" });
+    return;
+  }
+  res.json(ensurePolicy(req.params.id));
+});
+
+api.put("/projects/:id/policy", (req, res) => {
+  if (!db.projects.get(req.params.id)) {
+    res.status(404).json({ error: "project not found" });
+    return;
+  }
+  const policy = updatePolicy(req.params.id, req.body ?? {});
+  const actor = (req as AuthedRequest).alibiActor;
+  if (actor) {
+    appendAudit({
+      actor,
+      projectId: req.params.id,
+      action: "policy_update",
+      targetType: "policy",
+      targetId: req.params.id,
+      detail: policy as unknown as Record<string, unknown>,
+    });
+  }
+  res.json(policy);
+});
+
+api.post("/projects/:id/policy/retention", (req, res) => {
+  if (!db.projects.get(req.params.id)) {
+    res.status(404).json({ error: "project not found" });
+    return;
+  }
+  res.json(applyRetention(req.params.id));
+});
+
+api.post("/projects/:id/baselines/promote", (req, res) => {
+  try {
+    const result = promoteBaselineEnv(req.params.id, {
+      toEnv: req.body?.toEnv,
+    });
+    const actor = (req as AuthedRequest).alibiActor;
+    if (actor) {
+      appendAudit({
+        actor,
+        projectId: req.params.id,
+        action: "promote_baseline",
+        targetType: "baseline",
+        targetId: db.projects.get(req.params.id)?.activeBaselineId ?? "",
+        detail: { from: result.from, to: result.to },
+      });
+    }
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
   }
 });
 
@@ -196,11 +397,27 @@ api.post("/projects/:id/sessions", (req, res) => {
   }
   try {
     const isolationMode = req.body?.isolationMode as IsolationMode | undefined;
+    const actor = (req as AuthedRequest).alibiActor;
+    const recorder =
+      req.body?.recorder ||
+      actor?.displayName ||
+      actor?.id ||
+      "anonymous";
     const { session, sandbox } = startSessionWithSandbox(project.id, {
       suiteId: req.body?.suiteId,
       isolationMode,
-      recorder: req.body?.recorder,
+      recorder,
     });
+    if (actor) {
+      appendAudit({
+        actor,
+        projectId: project.id,
+        action: "start_session",
+        targetType: "session",
+        targetId: session.id,
+        detail: { sandboxId: sandbox.id, recorder },
+      });
+    }
     res.status(201).json({ ...session, sandbox });
   } catch (err) {
     res.status(400).json({ error: (err as Error).message });
@@ -213,10 +430,34 @@ api.get("/sessions/:id", (req, res) => {
     res.status(404).json({ error: "session not found" });
     return;
   }
+  const actor = (req as AuthedRequest).alibiActor;
+  // Live Record sessions are private to the recorder.
+  if (!canViewSession(session, actor ?? null)) {
+    res.status(403).json({
+      error: "live record session is private to the recorder",
+      sessionId: session.id,
+      status: session.status,
+    });
+    return;
+  }
   const sandbox = session.sandboxId
     ? getSandbox(session.sandboxId)
     : undefined;
   res.json({ ...session, sandbox });
+});
+
+/** List sessions — live ones filtered to the calling recorder. */
+api.get("/projects/:id/sessions", (req, res) => {
+  const actor = (req as AuthedRequest).alibiActor;
+  const sessions = [...db.sessions.values()]
+    .filter((s) => s.projectId === req.params.id)
+    .filter((s) => canViewSession(s, actor ?? null))
+    .map((s) => ({
+      ...s,
+      // Hide step bodies from list for non-owners of live sessions (already filtered).
+      steps: s.status === "recording" ? s.steps : s.steps,
+    }));
+  res.json(sessions);
 });
 
 api.post("/sessions/:id/steps", (req, res) => {
@@ -261,11 +502,42 @@ api.post("/sessions/:id/save-case", (req, res) => {
       res.status(400).json({ error: "name required" });
       return;
     }
+    const session = db.sessions.get(req.params.id);
+    const actor = (req as AuthedRequest).alibiActor;
+    if (session && !canViewSession(session, actor ?? null)) {
+      res.status(403).json({ error: "only the recorder can save this session" });
+      return;
+    }
     const c = saveCaseFromSession(req.params.id, {
       name,
       suiteId: req.body?.suiteId,
       tags: req.body?.tags,
+      owner: actor?.displayName ?? session?.recorder,
     });
+    // After save, case is shared project-wide. Optionally scrub PII.
+    const policy = ensurePolicy(c.projectId);
+    if (policy.piiScrub) {
+      for (const step of c.steps) {
+        if (step.request?.body !== undefined) {
+          step.request.body = scrubPii(step.request.body, policy.piiPaths);
+        }
+        if (step.response?.body !== undefined) {
+          step.response.body = scrubPii(step.response.body, policy.piiPaths);
+        }
+        step.mutations = scrubPii(step.mutations, policy.piiPaths) as typeof step.mutations;
+        step.reads = scrubPii(step.reads, policy.piiPaths) as typeof step.reads;
+      }
+    }
+    if (actor) {
+      appendAudit({
+        actor,
+        projectId: c.projectId,
+        action: "save_case",
+        targetType: "case",
+        targetId: c.id,
+        detail: { sessionId: req.params.id, name: c.name },
+      });
+    }
     res.status(201).json(c);
   } catch (err) {
     res.status(400).json({ error: (err as Error).message });
@@ -321,7 +593,31 @@ api.post("/cases/:id/approve", (req, res) => {
       res.status(400).json({ error: "runId required" });
       return;
     }
-    const c = approveCaseFromRun(req.params.id, runId);
+    const existing = db.cases.get(req.params.id);
+    if (!existing) {
+      res.status(404).json({ error: "case not found" });
+      return;
+    }
+    const actor = (req as AuthedRequest).alibiActor;
+    const policy = ensurePolicy(existing.projectId);
+    if (!actor || !canApprove(actor, policy.approveRoles)) {
+      res.status(403).json({
+        error: "approve permission required",
+        approveRoles: policy.approveRoles,
+      });
+      return;
+    }
+    const c = approveCaseFromRun(req.params.id, runId, {
+      approvedBy: actor.displayName,
+    });
+    appendAudit({
+      actor,
+      projectId: c.projectId,
+      action: "approve",
+      targetType: "case",
+      targetId: c.id,
+      detail: { runId, caseVersion: c.caseVersion },
+    });
     res.json(c);
   } catch (err) {
     res.status(400).json({ error: (err as Error).message });
@@ -508,4 +804,119 @@ api.get("/runs/:id", (req, res) => {
     return;
   }
   res.json(run);
+});
+
+/** CI: enqueue verify job (immediate default or queued for later batch). */
+api.post("/projects/:id/ci/verify", (req, res) => {
+  if (!db.projects.get(req.params.id)) {
+    res.status(404).json({ error: "project not found" });
+    return;
+  }
+  try {
+    const mode = req.body?.mode === "queued" ? "queued" : "immediate";
+    const job = enqueueVerifyJob({
+      projectId: req.params.id,
+      mode,
+      caseIds: req.body?.caseIds,
+      trigger: req.body?.trigger,
+    });
+    const actor = (req as AuthedRequest).alibiActor;
+    if (actor) {
+      appendAudit({
+        actor,
+        projectId: req.params.id,
+        action: "ci_enqueue",
+        targetType: "ci_job",
+        targetId: job.id,
+        detail: { mode },
+      });
+    }
+
+    if (mode === "immediate") {
+      // Attach any provided run ids from a prior verify-live, else create placeholders.
+      runCiJob(job.id, { attachExistingRuns: req.body?.runIds });
+      const finished = finalizeCiJob(job.id);
+      if (actor) {
+        appendAudit({
+          actor,
+          projectId: req.params.id,
+          action: "ci_run",
+          targetType: "ci_job",
+          targetId: finished.id,
+          detail: { status: finished.status },
+        });
+      }
+      res.status(201).json(finished);
+      return;
+    }
+    res.status(201).json(job);
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+  }
+});
+
+api.get("/projects/:id/ci/jobs", (req, res) => {
+  res.json(
+    listCiJobs({
+      projectId: req.params.id,
+      status: req.query.status as
+        | "queued"
+        | "running"
+        | "passed"
+        | "failed"
+        | "cancelled"
+        | "error"
+        | undefined,
+    }),
+  );
+});
+
+api.get("/ci/jobs/:id", (req, res) => {
+  const job = db.ciJobs.get(req.params.id);
+  if (!job) {
+    res.status(404).json({ error: "ci job not found" });
+    return;
+  }
+  res.json(job);
+});
+
+api.post("/ci/jobs/:id/finalize", (req, res) => {
+  try {
+    const job = finalizeCiJob(req.params.id, { status: req.body?.status });
+    res.json(job);
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+  }
+});
+
+api.post("/ci/batch", (req, res) => {
+  const result = runQueuedBatch({
+    projectId: req.body?.projectId,
+    batchId: req.body?.batchId,
+  });
+  res.status(201).json(result);
+});
+
+api.get("/ci/jobs/:id/junit", (req, res) => {
+  const job = db.ciJobs.get(req.params.id);
+  if (!job) {
+    res.status(404).json({ error: "ci job not found" });
+    return;
+  }
+  const runs = job.runIds
+    .map((id) => db.runs.get(id))
+    .filter(Boolean) as NonNullable<ReturnType<typeof db.runs.get>>[];
+  res.type("application/xml").send(toJunit(job, runs));
+});
+
+api.get("/ci/jobs/:id/sarif", (req, res) => {
+  const job = db.ciJobs.get(req.params.id);
+  if (!job) {
+    res.status(404).json({ error: "ci job not found" });
+    return;
+  }
+  const runs = job.runIds
+    .map((id) => db.runs.get(id))
+    .filter(Boolean) as NonNullable<ReturnType<typeof db.runs.get>>[];
+  res.json(toSarif(job, runs));
 });

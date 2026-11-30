@@ -26,11 +26,24 @@ Install: monorepo-local (`pip install -e python/alibi_sdk[plugins]` / `pnpm` wor
 
 Per-request override (when sandbox header present): `x-alibi-mode: record|verify|off`.
 
-## Sandbox marker
+## Sandbox marker (fail-closed)
 
 - Default header: `x-alibi-sandbox` (override via `init` / `ALIBI_SANDBOX_HEADER`)
-- Unmarked traffic passes through with no span
+- **Fail-closed (default):** record/verify without the header → **403**
+- Escape hatches: `ALIBI_FAIL_CLOSED=0` or `ALIBI_RECORD_ALL=1` (record only)
+- Connection pools are pinned by schema/DB + Redis prefix (no cross-sandbox reuse)
 - Pair with dedicated SQL schema/DB and Redis DB or key prefix
+
+## Production foundations
+
+| Area | Behavior |
+|------|----------|
+| Auth / tenancy | API keys (`x-alibi-api-key` / Bearer). Live Record sessions private to recorder; saved cases/runs shared project-wide. Approve requires role + audit. |
+| Baselines | Object-store refs under `ALIBI_OBJECT_STORE_DIR`, sha256 checksums, schema fingerprints, `POST …/baselines/rebase` |
+| CI | Default **immediate** verify-live Action; optional **queued** batch (`verify-queued.yml`). Artifacts: junit + SARIF |
+| Observability | Spans/metrics (`alibi.observability.metrics`); secret redaction on step bodies/SQL (`ALIBI_REDACT=1`) |
+| App coverage | SQLAlchemy plugin (`create_sqlalchemy_plugin`); Redis hashes + streams (`hset`/`hgetall`/`xadd`/`xread`) |
+| Policy | Retention, PII scrub, approve roles, env promotion (`GET/PUT /projects/:id/policy`) |
 
 ## Environment
 
@@ -41,7 +54,10 @@ Per-request override (when sandbox header present): `x-alibi-mode: record|verify
 | `ALIBI_SESSION_ID` | Record session (also `x-alibi-session-id`) |
 | `ALIBI_RUN_ID` / `ALIBI_CASE_ID` | Verify run (also headers) |
 | `ALIBI_SANDBOX_HEADER` | Sandbox marker header name |
+| `ALIBI_FAIL_CLOSED` | `1` (default) require sandbox header |
+| `ALIBI_REDACT` | `1` (default) redact secrets/PII in recorded steps |
 | `ALIBI_DATA_DIR` | Control plane JSON persistence directory |
+| `ALIBI_OBJECT_STORE_DIR` | Baseline object storage root |
 | `DATABASE_URL` / `REDIS_URL` | Demo + plugin connections |
 
 ## FastAPI (Python)

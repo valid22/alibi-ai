@@ -89,9 +89,26 @@ def test_mode_off_passthrough():
     assert "x-alibi-span-id" not in res.headers
 
 
-def test_mode_record_requires_sandbox(monkeypatch):
+def test_mode_record_requires_sandbox_fail_closed(monkeypatch):
     monkeypatch.setenv("ALIBI_MODE", "record")
     client = TestClient(_app())
+    res = client.get("/ping")
+    assert res.status_code == 403
+    assert res.json()["error"].startswith("sandbox header required")
+
+
+def test_mode_record_allow_unmarked_when_fail_closed_off(monkeypatch):
+    monkeypatch.setenv("ALIBI_MODE", "record")
+    monkeypatch.setenv("ALIBI_FAIL_CLOSED", "0")
+    alibi.init(project="demo", plugins=[], control_plane_url="http://cp.test", fail_closed=False)
+    app = FastAPI()
+    app.middleware("http")(alibi.middleware)
+
+    @app.get("/ping")
+    def ping():
+        return {"ok": True}
+
+    client = TestClient(app)
     res = client.get("/ping")
     assert res.status_code == 200
     assert "x-alibi-span-id" not in res.headers

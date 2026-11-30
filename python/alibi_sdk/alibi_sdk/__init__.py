@@ -3,14 +3,23 @@
 from .client import ControlPlaneClient
 from .context import AlibiMode, SpanContext, get_buffer, get_span
 from .core import Alibi, AlibiOptions, alibi_singleton
+from .observability import metrics
 from .plugin import Plugin, SnapshotHandle, empty_observe
 from .plugins import (
     PostgresPlugin,
     RedisPlugin,
+    SQLAlchemyPlugin,
     create_postgres_plugin,
     create_redis_plugin,
+    create_sqlalchemy_plugin,
 )
-from .sandbox import SandboxBinding, get_sandbox_binding
+from .redaction import redact_sql, redact_value
+from .sandbox import (
+    SandboxBinding,
+    SandboxSafetyError,
+    get_sandbox_binding,
+    require_pinned_binding,
+)
 
 alibi = alibi_singleton
 
@@ -22,14 +31,21 @@ __all__ = [
     "Plugin",
     "PostgresPlugin",
     "RedisPlugin",
+    "SQLAlchemyPlugin",
     "SandboxBinding",
+    "SandboxSafetyError",
     "SnapshotHandle",
     "SpanContext",
     "alibi",
     "create_postgres_plugin",
     "create_redis_plugin",
+    "create_sqlalchemy_plugin",
     "empty_observe",
     "get_buffer",
     "get_sandbox_binding",
     "get_span",
+    "metrics",
+    "redact_sql",
+    "redact_value",
+    "require_pinned_binding",
 ]

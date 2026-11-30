@@ -1,0 +1,56 @@
+# Default CI mode: immediate verify-live on PR.
+# Gates on side-effect contract diffs; emits junit + SARIF.
+name: verify-live
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      project_id:
+        description: Alibi project id
+        required: false
+        default: demo-coffee
+
+jobs:
+  verify-immediate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pip install -e "python/alibi_sdk[dev]"
+
+      - name: Python SDK tests
+        run: pytest -q --junitxml=../../ci-out/alibi-sdk-junit.xml
+        working-directory: python/alibi_sdk
+
+      - name: Immediate verify artifacts (junit + SARIF)
+        run: node scripts/ci-verify-artifacts.mjs --mode immediate --project "${{ inputs.project_id || 'demo-coffee' }}" --out ci-out
+        env:
+          ALIBI_PROJECT_ID: ${{ inputs.project_id || 'demo-coffee' }}
+
+      - name: Upload junit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alibi-junit
+          path: ci-out/*
+
+      - name: Upload SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: ci-out/alibi.sarif
+        continue-on-error: true

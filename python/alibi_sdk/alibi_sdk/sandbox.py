@@ -71,3 +71,44 @@ def set_sandbox_binding(binding: Optional[SandboxBinding]) -> Any:
 
 def reset_sandbox_binding(token: Any) -> None:
     _current_sandbox.reset(token)
+
+
+class SandboxSafetyError(RuntimeError):
+    """Raised when fail-closed sandbox safety checks fail."""
+
+
+def require_pinned_binding(
+    *,
+    expected_id: Optional[str] = None,
+) -> SandboxBinding:
+    """
+    Fail-closed: a sandbox binding must be active and optionally match expected_id.
+
+    Prevents pooled connections from serving unmarked / cross-sandbox traffic.
+    """
+    binding = get_sandbox_binding()
+    if binding is None:
+        raise SandboxSafetyError(
+            "sandbox binding required (fail-closed); missing x-alibi-sandbox-id pin"
+        )
+    if expected_id and binding.id != expected_id:
+        raise SandboxSafetyError(
+            f"sandbox pin mismatch: expected {expected_id}, got {binding.id}"
+        )
+    return binding
+
+
+def connection_pin_key(binding: Optional[SandboxBinding], *, kind: str) -> str:
+    """
+    Cache key that includes schema/DB so pooled clients cannot leak across sandboxes.
+    """
+    if binding is None:
+        return f"{kind}:unbound"
+    if kind == "sql":
+        return (
+            f"sql:{binding.sql_connection_string or ''}#"
+            f"{binding.sql_database or ''}#{binding.sql_schema}"
+        )
+    if kind == "redis":
+        return f"redis:{binding.redis_url or ''}#{binding.redis_db}#{binding.redis_prefix}"
+    return f"{kind}:{binding.id}"
