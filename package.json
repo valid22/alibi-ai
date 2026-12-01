@@ -8,6 +8,8 @@
   "scripts": {
     "build": "pnpm -r --filter './packages/**' --filter './apps/**' run build",
     "typecheck": "pnpm -r --filter './packages/**' --filter './apps/**' run typecheck",
+    "test": "pnpm test:node && pnpm test:python",
+    "test:node": "pnpm --filter @alibi/plugin-contract --filter @alibi/plugin-sql --filter @alibi/plugin-redis --filter @alibi/sdk-node test",
     "dev:control-plane": "pnpm --filter @alibi/control-plane dev",
     "dev:demo": "pnpm --filter @alibi/demo-coffee dev",
     "test:python": "cd python/alibi_sdk && python3 -m pytest -q",

@@ -6,22 +6,25 @@ set -euo pipefail
 
 CP="${ALIBI_CONTROL_PLANE_URL:-http://127.0.0.1:4100}"
 DEMO="${DEMO_URL:-http://127.0.0.1:4200}"
+# Live sessions are private to the recorder — use seeded Alice demo key.
+AUTH=(-H "x-alibi-api-key: ${ALIBI_API_KEY:-alice-key-demo}")
 HDR=(-H "x-alibi-sandbox: 1" -H "content-type: application/json")
 
 echo "== health =="
 curl -sf "$CP/api/health" | tee /tmp/alibi-cp-health.json
-curl -sf "$DEMO/health" | tee /tmp/alibi-demo-health.json
+# Demo is fail-closed in record/verify — mark sandbox traffic for health too.
+curl -sf "${HDR[@]}" "$DEMO/health" | tee /tmp/alibi-demo-health.json
 echo
 
 echo "== seed + capture baseline =="
-curl -sf -X POST "$DEMO/admin/seed" | tee /tmp/alibi-seed.json
+curl -sf "${HDR[@]}" -X POST "$DEMO/admin/seed" | tee /tmp/alibi-seed.json
 echo
-curl -sf -X POST "$DEMO/admin/capture-baseline" | tee /tmp/alibi-baseline.json
+curl -sf "${HDR[@]}" -X POST "$DEMO/admin/capture-baseline" | tee /tmp/alibi-baseline.json
 echo
 
 echo "== start record session (warm pool checkout) =="
-SESSION=$(curl -sf -X POST "$CP/api/projects/demo-coffee/sessions" \
-  -H 'content-type: application/json' -d '{"recorder":"smoke","isolationMode":"warm_pool"}')
+SESSION=$(curl -sf "${AUTH[@]}" -X POST "$CP/api/projects/demo-coffee/sessions" \
+  -H 'content-type: application/json' -d '{"recorder":"Alice","isolationMode":"warm_pool"}')
 echo "$SESSION" | tee /tmp/alibi-session.json
 SID=$(python3 -c "import json,sys; print(json.load(sys.stdin)['id'])" <<<"$SESSION")
 SBX=$(python3 -c "import json,sys; print(json.load(sys.stdin).get('sandboxId') or '')" <<<"$SESSION")
@@ -30,7 +33,14 @@ echo "sandbox_id=$SBX"
 echo "== drive demo (SDK uploads steps) =="
 export ALIBI_SESSION_ID="$SID"
 SBXH=(-H "x-alibi-session-id: $SID")
-if [[ -n "$SBX" ]]; then SBXH+=(-H "x-alibi-sandbox-id: $SBX"); fi
+SBX_ONLY=()
+if [[ -n "$SBX" ]]; then
+  SBXH+=(-H "x-alibi-sandbox-id: $SBX")
+  SBX_ONLY=(-H "x-alibi-sandbox-id: $SBX")
+fi
+# Seed the checked-out sandbox without a session id so seed is not recorded as a case step.
+curl -sf "${HDR[@]}" "${SBX_ONLY[@]}" -X POST "$DEMO/admin/seed" | tee /tmp/alibi-sandbox-seed.json
+echo
 curl -sf "${HDR[@]}" "${SBXH[@]}" "$DEMO/menu" | tee /tmp/alibi-menu.json
 echo
 ORDER=$(curl -sf "${HDR[@]}" "${SBXH[@]}" \
@@ -42,20 +52,19 @@ curl -sf "${HDR[@]}" "${SBXH[@]}" \
 echo
 
 echo "== session steps =="
-curl -sf "$CP/api/sessions/$SID" | tee /tmp/alibi-session-after.json
+curl -sf "${AUTH[@]}" "$CP/api/sessions/$SID" | tee /tmp/alibi-session-after.json
 echo
 
 echo "== save case =="
-CASE=$(curl -sf -X POST "$CP/api/sessions/$SID/save-case" \
+CASE=$(curl -sf "${AUTH[@]}" -X POST "$CP/api/sessions/$SID/save-case" \
   -H 'content-type: application/json' \
   -d '{"name":"smoke checkout","tags":["smoke"]}')
 echo "$CASE" | tee /tmp/alibi-case.json
 CID=$(python3 -c "import json,sys; print(json.load(sys.stdin)['id'])" <<<"$CASE")
 
 echo "== verify-live =="
-# Demo must be restarted or env flipped to verify for full SDK verify path.
-# Control plane orchestrator replays requests; set ALIBI_MODE=verify on demo for diffs.
-VERIFY=$(curl -sf -X POST "$CP/api/projects/demo-coffee/verify-live" \
+# Control plane orchestrator replays requests with x-alibi-mode: verify.
+VERIFY=$(curl -sf "${AUTH[@]}" -X POST "$CP/api/projects/demo-coffee/verify-live" \
   -H 'content-type: application/json' \
   -d "{\"caseId\":\"$CID\",\"targetBaseUrl\":\"$DEMO\"}")
 echo "$VERIFY" | tee /tmp/alibi-verify.json

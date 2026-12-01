@@ -36,6 +36,9 @@ jobs:
         run: pytest -q --junitxml=../../ci-out/alibi-sdk-junit.xml
         working-directory: python/alibi_sdk
 
+      - name: Node SDK tests
+        run: pnpm test:node
+
       - name: Immediate verify artifacts (junit + SARIF)
         run: node scripts/ci-verify-artifacts.mjs --mode immediate --project "${{ inputs.project_id || 'demo-coffee' }}" --out ci-out
         env:
