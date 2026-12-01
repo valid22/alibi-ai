@@ -127,7 +127,8 @@ Primary visual: **step timeline**, not a metrics dashboard.
 | Observability | Spans/metrics + secret redaction |
 | App coverage | SQLAlchemy plugin; Redis hashes/streams |
 | Policy | Retention, PII scrub, approve roles, env promotion |
-| Resilience / isolation 5–6 | Roadmap (not shipped) |
+| Resilience | Pool orphan reaper, offline CP queue, CP/pool backoff + idempotent stop/release |
+| Isolation 5–6 | Roadmap (k8s Job/Pod, branchable DBs) |
 
 ## Open for implementation (non-blocking)
 

@@ -1,4 +1,4 @@
-"""HTTP client for the Alibi control plane."""
+"""HTTP client for the Alibi control plane — retry + offline queue."""
 
 from __future__ import annotations
 
@@ -7,13 +7,53 @@ from typing import Any, Optional
 
 import httpx
 
+from .backoff import env_float, env_int, retry_with_backoff
+from .offline_queue import (
+    FlushResult,
+    OfflineQueue,
+    get_offline_queue,
+    offline_queue_enabled,
+)
+from .observability import metrics
+
 logger = logging.getLogger("alibi.client")
 
 
+def _is_transient(exc: BaseException) -> bool:
+    if isinstance(exc, (httpx.TransportError, httpx.TimeoutException)):
+        return True
+    if isinstance(exc, httpx.HTTPStatusError):
+        return exc.response.status_code in (408, 425, 429, 500, 502, 503, 504)
+    return False
+
+
 class ControlPlaneClient:
-    def __init__(self, base_url: str, *, timeout: float = 30.0) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        timeout: Optional[float] = None,
+        max_retries: Optional[int] = None,
+        offline_queue: Optional[OfflineQueue] = None,
+        enable_offline_queue: Optional[bool] = None,
+    ) -> None:
         self.base_url = base_url.rstrip("/")
-        self._timeout = timeout
+        self._timeout = (
+            timeout
+            if timeout is not None
+            else env_float("ALIBI_CP_TIMEOUT_S", 30.0)
+        )
+        self._max_retries = (
+            max_retries
+            if max_retries is not None
+            else env_int("ALIBI_CP_MAX_RETRIES", 3)
+        )
+        self._queue_enabled = (
+            enable_offline_queue
+            if enable_offline_queue is not None
+            else offline_queue_enabled()
+        )
+        self._queue = offline_queue if offline_queue is not None else get_offline_queue()
 
     def _url(self, path: str) -> str:
         if not path.startswith("/"):
@@ -23,7 +63,7 @@ class ControlPlaneClient:
             return f"{self.base_url}{path}"
         return f"{self.base_url}/api{path}"
 
-    async def _request(
+    async def _raw_request(
         self,
         method: str,
         path: str,
@@ -46,6 +86,53 @@ class ControlPlaneClient:
             if res.status_code == 204 or not res.content:
                 return None
             return res.json()
+
+    async def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        json: Any = None,
+        params: Optional[dict[str, Any]] = None,
+        queueable: bool = False,
+    ) -> Any:
+        async def once() -> Any:
+            return await self._raw_request(method, path, json=json, params=params)
+
+        try:
+            result = await retry_with_backoff(
+                once,
+                max_retries=self._max_retries,
+                retry_on=_is_transient,
+            )
+            metrics.incr("alibi.cp.request.ok")
+            # Opportunistic flush after a successful round-trip.
+            if self._queue_enabled and len(self._queue) > 0:
+                try:
+                    await self.flush_offline_queue()
+                except Exception:  # noqa: BLE001
+                    logger.exception("opportunistic offline flush failed")
+            return result
+        except Exception as exc:
+            metrics.incr("alibi.cp.request.fail")
+            if queueable and self._queue_enabled and _is_transient(exc):
+                self._queue.enqueue(method, path, json_body=json)
+                metrics.incr("alibi.cp.offline.enqueued")
+                return {"queued": True, "method": method, "path": path}
+            raise
+
+    async def flush_offline_queue(self, *, max_items: Optional[int] = None) -> FlushResult:
+        result = await self._queue.flush(
+            lambda method, path, body: self._raw_request(method, path, json=body),
+            max_items=max_items,
+        )
+        if result.flushed:
+            metrics.incr("alibi.cp.offline.flushed", float(result.flushed))
+        return result
+
+    @property
+    def offline_pending(self) -> int:
+        return len(self._queue)
 
     async def start_session(
         self,
@@ -73,11 +160,33 @@ class ControlPlaneClient:
     async def warm_pool(self, project_id: str) -> dict[str, Any]:
         return await self._request("POST", f"/projects/{project_id}/sandboxes/warm", json={})
 
+    async def reap_orphans(
+        self, project_id: Optional[str] = None, *, orphan_ttl_ms: Optional[int] = None
+    ) -> dict[str, Any]:
+        body: dict[str, Any] = {}
+        if orphan_ttl_ms is not None:
+            body["orphanTtlMs"] = orphan_ttl_ms
+        if project_id:
+            return await self._request(
+                "POST", f"/projects/{project_id}/sandboxes/reap", json=body
+            )
+        return await self._request("POST", "/sandboxes/reap", json=body)
+
     async def upload_step(self, session_id: str, step: dict[str, Any]) -> dict[str, Any]:
-        return await self._request("POST", f"/sessions/{session_id}/steps", json=step)
+        return await self._request(
+            "POST",
+            f"/sessions/{session_id}/steps",
+            json=step,
+            queueable=True,
+        )
 
     async def stop_session(self, session_id: str) -> dict[str, Any]:
-        return await self._request("POST", f"/sessions/{session_id}/stop", json={})
+        return await self._request(
+            "POST",
+            f"/sessions/{session_id}/stop",
+            json={},
+            queueable=True,
+        )
 
     async def save_case(
         self, session_id: str, *, name: str, suite_id: Optional[str] = None, tags: Optional[list[str]] = None
@@ -121,7 +230,7 @@ class ControlPlaneClient:
             "snapshot": snapshot or {},
         }
         return await self._request(
-            "POST", f"/projects/{project_id}/baselines", json=body
+            "POST", f"/projects/{project_id}/baselines", json=body, queueable=True
         )
 
     async def start_run(
@@ -139,13 +248,21 @@ class ControlPlaneClient:
     async def report_step_result(
         self, run_id: str, result: dict[str, Any]
     ) -> dict[str, Any]:
-        return await self._request("POST", f"/runs/{run_id}/steps", json=result)
+        return await self._request(
+            "POST",
+            f"/runs/{run_id}/steps",
+            json=result,
+            queueable=True,
+        )
 
     async def finish_run(
         self, run_id: str, *, status: str = "passed"
     ) -> dict[str, Any]:
         return await self._request(
-            "POST", f"/runs/{run_id}/finish", json={"status": status}
+            "POST",
+            f"/runs/{run_id}/finish",
+            json={"status": status},
+            queueable=True,
         )
 
     async def health(self) -> dict[str, Any]:

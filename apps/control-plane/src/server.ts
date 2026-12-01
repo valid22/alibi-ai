@@ -2,6 +2,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import { api } from "./api/routes.js";
+import { startSandboxReaper } from "./store/sandbox.js";
 import { renderShell } from "./ui/shell.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -20,6 +21,7 @@ const port = Number(process.env.ALIBI_CP_PORT ?? 4100);
 const host = process.env.ALIBI_CP_HOST ?? "127.0.0.1";
 
 if (process.env.NODE_ENV !== "test") {
+  startSandboxReaper();
   app.listen(port, host, () => {
     console.log(`Alibi control plane http://${host}:${port}`);
   });

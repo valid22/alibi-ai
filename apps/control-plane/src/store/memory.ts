@@ -502,9 +502,13 @@ export function appendStep(sessionId: string, step: Omit<Step, "id" | "order">):
   return full;
 }
 
+/** Idempotent stop — already-stopped sessions return as-is. */
 export function stopSession(sessionId: string): RecordSession {
   const session = db.sessions.get(sessionId);
   if (!session) throw new Error("session not found");
+  if (session.status === "stopped") {
+    return session;
+  }
   session.status = "stopped";
   session.stoppedAt = now();
   persist();

@@ -1,14 +1,42 @@
 /**
- * HTTP client for the Alibi control plane.
+ * HTTP client for the Alibi control plane — retry + offline queue.
  */
+
+import {
+  envInt,
+  isTransientCpError,
+  retryWithBackoff,
+} from "./backoff.js";
+import {
+  getOfflineQueue,
+  offlineQueueEnabled,
+  OfflineQueue,
+  type FlushResult,
+} from "./offline-queue.js";
+import { metrics } from "./observability.js";
 
 export class ControlPlaneClient {
   baseUrl: string;
   timeoutMs: number;
+  maxRetries: number;
+  private queue: OfflineQueue;
+  private queueEnabled: boolean;
 
-  constructor(baseUrl: string, opts?: { timeoutMs?: number }) {
+  constructor(
+    baseUrl: string,
+    opts?: {
+      timeoutMs?: number;
+      maxRetries?: number;
+      offlineQueue?: OfflineQueue;
+      enableOfflineQueue?: boolean;
+    },
+  ) {
     this.baseUrl = baseUrl.replace(/\/$/, "");
-    this.timeoutMs = opts?.timeoutMs ?? 30_000;
+    this.timeoutMs = opts?.timeoutMs ?? envInt("ALIBI_CP_TIMEOUT_MS", 30_000);
+    this.maxRetries = opts?.maxRetries ?? envInt("ALIBI_CP_MAX_RETRIES", 3);
+    this.queue = opts?.offlineQueue ?? getOfflineQueue();
+    this.queueEnabled =
+      opts?.enableOfflineQueue ?? offlineQueueEnabled();
   }
 
   private url(path: string): string {
@@ -17,7 +45,7 @@ export class ControlPlaneClient {
     return `${this.baseUrl}/api${p}`;
   }
 
-  async request(
+  async rawRequest(
     method: string,
     path: string,
     opts?: { json?: unknown; params?: Record<string, string> },
@@ -54,6 +82,55 @@ export class ControlPlaneClient {
     }
   }
 
+  async request(
+    method: string,
+    path: string,
+    opts?: {
+      json?: unknown;
+      params?: Record<string, string>;
+      queueable?: boolean;
+    },
+  ): Promise<unknown> {
+    try {
+      const result = await retryWithBackoff(
+        () => this.rawRequest(method, path, opts),
+        {
+          maxRetries: this.maxRetries,
+          retryOn: isTransientCpError,
+        },
+      );
+      metrics.incr("alibi.cp.request.ok");
+      if (this.queueEnabled && this.queue.length > 0) {
+        try {
+          await this.flushQueue();
+        } catch {
+          /* best-effort */
+        }
+      }
+      return result;
+    } catch (err) {
+      metrics.incr("alibi.cp.request.fail");
+      if (opts?.queueable && this.queueEnabled && isTransientCpError(err)) {
+        this.queue.enqueue(method, path, opts.json);
+        metrics.incr("alibi.cp.offline.enqueued");
+        return { queued: true, method, path };
+      }
+      throw err;
+    }
+  }
+
+  flushQueue(opts?: { maxItems?: number }): Promise<FlushResult> {
+    return this.queue.flush(
+      (method, reqPath, jsonBody) =>
+        this.rawRequest(method, reqPath, { json: jsonBody }),
+      opts,
+    );
+  }
+
+  get offlinePending(): number {
+    return this.queue.length;
+  }
+
   startSession(
     projectId: string,
     body?: {
@@ -83,15 +160,33 @@ export class ControlPlaneClient {
     });
   }
 
+  reapOrphans(
+    projectId?: string,
+    body?: { orphanTtlMs?: number },
+  ): Promise<unknown> {
+    if (projectId) {
+      return this.request("POST", `/projects/${projectId}/sandboxes/reap`, {
+        json: body ?? {},
+      });
+    }
+    return this.request("POST", "/sandboxes/reap", { json: body ?? {} });
+  }
+
   uploadStep(
     sessionId: string,
     step: Record<string, unknown>,
   ): Promise<unknown> {
-    return this.request("POST", `/sessions/${sessionId}/steps`, { json: step });
+    return this.request("POST", `/sessions/${sessionId}/steps`, {
+      json: step,
+      queueable: true,
+    });
   }
 
   stopSession(sessionId: string): Promise<unknown> {
-    return this.request("POST", `/sessions/${sessionId}/stop`, { json: {} });
+    return this.request("POST", `/sessions/${sessionId}/stop`, {
+      json: {},
+      queueable: true,
+    });
   }
 
   saveCase(
@@ -143,6 +238,7 @@ export class ControlPlaneClient {
         storageRefs: body.storageRefs ?? {},
         snapshot: body.snapshot ?? {},
       },
+      queueable: true,
     });
   }
 
@@ -159,12 +255,16 @@ export class ControlPlaneClient {
     runId: string,
     result: Record<string, unknown>,
   ): Promise<unknown> {
-    return this.request("POST", `/runs/${runId}/steps`, { json: result });
+    return this.request("POST", `/runs/${runId}/steps`, {
+      json: result,
+      queueable: true,
+    });
   }
 
   finishRun(runId: string, status = "passed"): Promise<unknown> {
     return this.request("POST", `/runs/${runId}/finish`, {
       json: { status },
+      queueable: true,
     });
   }
 

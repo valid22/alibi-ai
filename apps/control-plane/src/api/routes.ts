@@ -19,9 +19,11 @@ import {
   ensurePoolConfig,
   getSandbox,
   listSandboxes,
+  reapOrphans,
   releaseSandbox,
   seedSandboxPool,
   startSessionWithSandbox,
+  startSessionWithSandboxAsync,
   warmPool,
 } from "../store/sandbox.js";
 import {
@@ -333,6 +335,8 @@ api.post("/projects/:id/sandboxes/pool", (req, res) => {
       poolSize: req.body?.poolSize,
       poolDataPlane: req.body?.poolDataPlane,
       defaultMode: req.body?.defaultMode,
+      orphanTtlMs: req.body?.orphanTtlMs,
+      poolWaitMs: req.body?.poolWaitMs,
     });
     const warmed = warmPool(req.params.id);
     res.json({ config, ready: warmed.ready, created: warmed.created });
@@ -347,6 +351,29 @@ api.post("/projects/:id/sandboxes/warm", (req, res) => {
     return;
   }
   res.json(warmPool(req.params.id));
+});
+
+/** Reap orphaned checked-out sandboxes for a project. */
+api.post("/projects/:id/sandboxes/reap", (req, res) => {
+  if (!db.projects.get(req.params.id)) {
+    res.status(404).json({ error: "project not found" });
+    return;
+  }
+  const orphanTtlMs =
+    typeof req.body?.orphanTtlMs === "number"
+      ? req.body.orphanTtlMs
+      : undefined;
+  const result = reapOrphans(req.params.id, { orphanTtlMs });
+  res.json(result);
+});
+
+/** Global orphan reaper pass. */
+api.post("/sandboxes/reap", (req, res) => {
+  const orphanTtlMs =
+    typeof req.body?.orphanTtlMs === "number"
+      ? req.body.orphanTtlMs
+      : undefined;
+  res.json(reapOrphans(undefined, { orphanTtlMs }));
 });
 
 api.post("/projects/:id/sandboxes", (req, res) => {
@@ -389,7 +416,7 @@ api.post("/sandboxes/:id/release", (req, res) => {
  * Record session: Start → checkout sandbox (default warm_pool) → steps → Stop.
  * Concurrent recorders (Alice/Bob) each receive a distinct sandboxId.
  */
-api.post("/projects/:id/sessions", (req, res) => {
+api.post("/projects/:id/sessions", async (req, res) => {
   const project = db.projects.get(req.params.id);
   if (!project) {
     res.status(404).json({ error: "project not found" });
@@ -403,10 +430,14 @@ api.post("/projects/:id/sessions", (req, res) => {
       actor?.displayName ||
       actor?.id ||
       "anonymous";
-    const { session, sandbox } = startSessionWithSandbox(project.id, {
+    const { session, sandbox } = await startSessionWithSandboxAsync(project.id, {
       suiteId: req.body?.suiteId,
       isolationMode,
       recorder,
+      poolWaitMs:
+        typeof req.body?.poolWaitMs === "number"
+          ? req.body.poolWaitMs
+          : undefined,
     });
     if (actor) {
       appendAudit({

@@ -85,11 +85,11 @@ docs/
 
 | Works | Gaps / deferred |
 |-------|-----------------|
-| Python + Node SDK record/verify (observe, upload, baseline restore, diff, report) | Resilience (pool reaper, offline CP queue) |
+| Python + Node SDK record/verify (observe, upload, baseline restore, diff, report) | Hosted envs, UI/DOM recording |
 | Postgres + Redis plugins both languages (isolation modes 1–4; default warm pool) | Isolation 5–6 (k8s / branch DBs) |
-| Control plane: sessions, save-case, baselines+snapshot, runs, approve, re-record, verify-live | Hosted envs, UI/DOM recording |
-| Auth/tenancy, fail-closed sandbox, observability/redaction, CI immediate+queued | Published npm / PyPI |
-| FastAPI + Express demos + `docker compose up` sandbox | Richer ignore-rule engine |
+| Control plane: sessions, save-case, baselines+snapshot, runs, approve, re-record, verify-live | Published npm / PyPI |
+| Auth/tenancy, fail-closed sandbox, observability/redaction, CI immediate+queued | Richer ignore-rule engine |
+| Resilience: pool orphan reaper, offline CP queue, CP/pool backoff | |
 
 Locked product decisions: [docs/architecture-mvp.md](./docs/architecture-mvp.md).
 
