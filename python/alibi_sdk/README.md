@@ -30,6 +30,8 @@ app.middleware("http")(alibi.middleware)
 
 Sandbox traffic must send `x-alibi-sandbox: 1` (**fail-closed** → 403 if missing). Per-request `x-alibi-mode: verify|record` overrides process mode for sandbox calls (used by control-plane verify-live).
 
+Demo actors: start Record as Junnu with `x-alibi-api-key: junnu-key-demo` and `{"recorder":"junnu"}`; Laddu uses `laddu-key-demo` / `"laddu"` for a second sandbox or to verify Junnu’s saved case.
+
 ## Plugins
 
 Use the wrapped clients so observations attach to the request span:

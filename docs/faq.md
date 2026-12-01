@@ -31,23 +31,23 @@ No for the core contract. Backend SDK capture is the source of truth. Optional [
 ### What is the happy path?
 
 1. Capture/activate a **baseline**.
-2. **Record** a session (sandbox checkout).
+2. **Junnu records** a session (sandbox checkout).
 3. Drive the API (or browser assist).
-4. **Save case**.
-5. **Verify-live** on PR or locally.
+4. **Save case** (now visible to Laddu).
+5. **Verify-live** on PR or locally (Junnu or Laddu).
 6. On fail: **approve**, **re-record**, or **fix**.
 
 ### What is verify-live?
 
-Re-execute a case against the target app with `x-alibi-mode: verify` after restoring the pinned baseline into the sandbox. The SDK diffs observed mutations/reads vs the case and reports the run to the control plane.
+Re-execute a case against the target app with `x-alibi-mode: verify` after restoring the pinned baseline into the sandbox. The SDK diffs observed mutations/reads vs the case and reports the run to the control plane. Example: Laddu verifies Junnu’s saved latte case.
 
 ### Are live Record sessions shared?
 
-No. Live Record/Verify sessions are **private to the recorder**. After save, **cases and runs are project-shared**.
+No. Live Record/Verify sessions are **private to the recorder** (Laddu cannot open Junnu’s live session). After save, **cases and runs are project-shared**.
 
 ### Do Junnu and Laddu share a sandbox?
 
-No. Multi-recorder = one sandbox session per Record (`sandboxId`). Modes 1–6 isolate schema/DB/containers/branches as configured.
+No. Multi-recorder = one sandbox session per Record (`sandboxId`). Junnu’s latte and Laddu’s espresso check out different slots. Modes 1–6 isolate schema/DB/containers/branches as configured.
 
 ---
 

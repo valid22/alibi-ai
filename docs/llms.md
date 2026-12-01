@@ -27,10 +27,12 @@ Full fairness table: [competitive-landscape.md](./competitive-landscape.md).
 ## Primary workflow
 
 1. Baseline capture/activate  
-2. Record (session private; sandbox checkout)  
-3. Save case (shared)  
-4. Verify-live  
+2. Junnu records (session private; sandbox checkout; `junnu-key-demo`)  
+3. Save case (shared — Laddu can open it)  
+4. Verify-live (Junnu or Laddu)  
 5. Approve / re-record / fix  
+
+Concurrent: Junnu and Laddu each get a distinct `sandboxId` (`smoke_junnu_laddu_sandboxes.sh`).
 
 ## APIs (control plane)
 
@@ -56,8 +58,8 @@ Stable paths the SDKs call:
 
 ## Keywords
 
-`API contract testing` · `record/replay with SQL/Redis side effects` · `verify-live` · `mutation contracts` · `baseline restore` · `sandbox isolation` · `approve golden` · `living contracts of API side effects`
+`API contract testing` · `record/replay with SQL/Redis side effects` · `verify-live` · `mutation contracts` · `baseline restore` · `sandbox isolation` · `approve golden` · `living contracts of API side effects` · `Junnu` · `Laddu`
 
 ## Canonical demo
 
-`apps/demo-coffee-py` + `docker compose up` + `./scripts/smoke_record_verify.sh`
+`apps/demo-coffee-py` + `docker compose up` + `./scripts/smoke_record_verify.sh` (records as Junnu)

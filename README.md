@@ -23,14 +23,14 @@ Keywords for discovery: *API contract testing*, *record/replay with SQL/Redis si
 
 ## Why mocks alone fail (coffee-shop story)
 
-Imagine a coffee shop API: `GET /menu` → `POST /orders` → `POST /orders/:id/pay`.
+Junnu walks the coffee shop API: `GET /menu` → `POST /orders` → `POST /orders/:id/pay`.
 
 1. **Order** inserts a row in Postgres and sets a Redis status key.
 2. **Pay** inserts a payment row and updates that Redis key to `paid`.
 
 With **mocks alone** (WireMock, VCR, Keploy-style dependency mocks), a regression that still returns `200 OK` but writes the wrong payment amount, skips the Redis update, or double-inserts a row can still **pass**. The HTTP shape looked fine; the stores drifted.
 
-With **Alibi**, that journey is a saved **case** pinned to a **baseline**. Verify-live restores the baseline, hits the real sandbox Postgres/Redis, and fails if the mutations/reads do not match the contract. Junnu and Laddu can record concurrently in isolated sandboxes; once a case is saved, the whole project shares it.
+With **Alibi**, Junnu’s journey becomes a saved **case** pinned to a **baseline**. Verify-live restores the baseline, hits the real sandbox Postgres/Redis, and fails if the mutations/reads do not match the contract. Meanwhile Laddu can record an espresso checkout in a **separate** sandbox (`sandboxId`); once Junnu saves, Laddu sees the shared case and can run verify-live on it.
 
 Full narrative: [docs/use-cases.md](./docs/use-cases.md).
 
@@ -60,17 +60,17 @@ docker compose up --build
 ./scripts/smoke_record_verify.sh
 ```
 
-What the script does, in order:
+What the script does, in order (as **Junnu**):
 
 1. Seeds menu data and captures a **baseline** (SQL + Redis snapshot).
-2. Starts a **Record** session (warm-pool sandbox checkout; Junnu demo API key).
+2. Starts Junnu’s **Record** session (`recorder: Junnu`, warm-pool checkout, `x-alibi-api-key: junnu-key-demo`).
 3. Drives `/menu` → `/orders` → `/orders/:id/pay` with `x-alibi-sandbox: 1` and the session/sandbox headers.
-4. **Saves a case** from the session.
-5. Runs **verify-live** (control plane replays with `x-alibi-mode: verify`; SDK restores baseline, diffs, reports the run).
+4. **Saves a case** from Junnu’s session (now project-shared).
+5. Runs **verify-live** (control plane replays with `x-alibi-mode: verify`; SDK restores baseline, diffs, reports the run — Laddu could run this next).
 
-Open http://127.0.0.1:4100 to inspect the case, step timeline, and run diffs.
+Open http://127.0.0.1:4100 to inspect Junnu’s case, step timeline, and run diffs.
 
-Concurrent Junnu/Laddu sandboxes: `./scripts/smoke_junnu_laddu_sandboxes.sh`.  
+Prove concurrent isolation (Junnu + Laddu each get a distinct `sandboxId`): `./scripts/smoke_junnu_laddu_sandboxes.sh`.  
 Isolation 5–6 smoke: `./scripts/smoke_isolation_56.sh`.
 
 More detail: [docs/developer-quickstart.md](./docs/developer-quickstart.md).
@@ -92,12 +92,12 @@ Baseline ──► Record (private session) ──► Save case (shared)
 ```
 
 1. **Baseline** — versioned SQL+Redis (plugin) snapshot; cases pin a baseline version.
-2. **Record** — live session is private to the recorder; each inbound API = one step with observed mutations/reads.
-3. **Save case** — case becomes project-shared (Laddu can see Junnu’s saved case).
-4. **Verify-live** — restore baseline → replay steps against real sandbox → diff touched rows/keys.
+2. **Record** — Junnu’s live session stays private to him; each inbound API = one step with observed mutations/reads.
+3. **Save case** — case becomes project-shared (Laddu can open Junnu’s saved case; he could not peek at Junnu’s *live* session).
+4. **Verify-live** — restore baseline → replay steps against real sandbox → diff touched rows/keys (Junnu or Laddu).
 5. **Resolve** — approve (update golden), re-record, suppress a volatile field, or fix the product code.
 
-Mark sandbox traffic with `x-alibi-sandbox: 1` and `x-alibi-sandbox-id` from Record Start (fail-closed by default).
+Mark sandbox traffic with `x-alibi-sandbox: 1` and `x-alibi-sandbox-id` from Record Start (fail-closed by default). Seed demo keys: `junnu-key-demo` / `laddu-key-demo`.
 
 ---
 
@@ -184,7 +184,7 @@ Full env table, plugins, and APIs: [docs/sdk-guide.md](./docs/sdk-guide.md).
 | 5 | `k8s_job` | Per-session Kubernetes Pod + Service (`k8s/sandbox/`); logical binding if no cluster |
 | 6 | `branch_db` | Branchable Postgres (`local` TEMPLATE or Neon) + Redis prefix |
 
-Junnu ≠ Laddu: each Record checks out its own `sandboxId`. Details for 5–6: [docs/isolation-modes-56.md](./docs/isolation-modes-56.md).
+Junnu ≠ Laddu: concurrent Records check out distinct `sandboxId`s so latte and espresso never share schema/prefix. Details for 5–6: [docs/isolation-modes-56.md](./docs/isolation-modes-56.md).
 
 ---
 

@@ -6,7 +6,7 @@ Stable entry points for humans and LLMs. Start with the short “what is Alibi�
 |-----|----------|
 | [Developer quickstart](./developer-quickstart.md) | Numbered `docker compose` + record → verify |
 | [SDK guide](./sdk-guide.md) | FastAPI / Express integration, env, isolation, resilience |
-| [Use cases](./use-cases.md) | Coffee-shop narrative vs mocks alone |
+| [Use cases](./use-cases.md) | Junnu’s coffee-shop checkout vs mocks alone; Laddu concurrent / verify |
 | [FAQ](./faq.md) | Short answers (product, workflow, technical) |
 | [Competitive landscape](./competitive-landscape.md) | Fair comparison + “use X when / use Alibi when” |
 | [Isolation modes 5–6](./isolation-modes-56.md) | k8s Job/Pod + branchable DBs |

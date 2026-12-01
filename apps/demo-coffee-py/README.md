@@ -1,13 +1,14 @@
 # Demo coffee shop (Python / FastAPI)
 
-Primary narrative demo for Alibi record → verify-live (why mocks alone fail on multi-store checkout):
+Primary demo for Alibi record → verify-live (why mocks alone fail on multi-store checkout):
 
-- Journey: `GET /menu` → `POST /orders` → `POST /orders/:id/pay`
+- Junnu’s journey: `GET /menu` → `POST /orders` → `POST /orders/:id/pay`
 - **Postgres** sandbox schema (`alibi_sandbox`) — `menu_items`, `orders`, `payments`
 - **Redis** sandbox DB/prefix — menu cache + order status keys + id sequences
 - Alibi SDK middleware (`ALIBI_MODE=off|record|verify`)
+- Smoke: `./scripts/smoke_record_verify.sh` (Junnu); concurrent: `./scripts/smoke_junnu_laddu_sandboxes.sh`
 
-Story and comparison: [docs/use-cases.md](../../docs/use-cases.md).
+Why this beats mocks alone: [docs/use-cases.md](../../docs/use-cases.md).
 
 ## Local (without Docker)
 

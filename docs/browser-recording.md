@@ -6,7 +6,7 @@ Backend capture remains primary (one inbound API = one step). Browser recording 
 
 ## How it works
 
-1. Start a Record session in the control plane (sandbox checkout as usual).
+1. Start Junnu’s Record session in the control plane (sandbox checkout as usual; `junnu-key-demo`).
 2. Open the **Browser drive** panel on `/record`.
 3. Enter the target app URL and use **Navigate / Click / Fill / Submit** (or load `recorder.js` on the app page).
 4. Each action POSTs to `POST /api/sessions/:id/browser-steps` and appears on the step timeline with `source: "browser"`.

@@ -31,7 +31,7 @@ Sandbox defaults:
 - Redis DB index `1`, key prefix `alibi:`
 - Traffic marker header `x-alibi-sandbox: 1`
 
-### 2. Record → verify smoke
+### 2. Record → verify smoke (as Junnu)
 
 ```bash
 ./scripts/smoke_record_verify.sh
@@ -40,19 +40,19 @@ Sandbox defaults:
 Numbered what it does:
 
 1. Seeds menu + captures a **baseline** (SQL tables + Redis keys) into the control plane.
-2. Starts a **Record** session (warm-pool checkout; Junnu demo API key).
-3. Drives `/menu` → `/orders` → `/orders/:id/pay` with sandbox + session headers (SDK uploads steps with real mutations).
-4. **Saves a case** from the session.
+2. Starts **Junnu’s** Record session (warm-pool checkout; `x-alibi-api-key: junnu-key-demo`, `recorder: Junnu`).
+3. Drives Junnu’s checkout `/menu` → `/orders` → `/orders/:id/pay` with sandbox + session headers (SDK uploads steps with real mutations).
+4. **Saves a case** from Junnu’s session (Laddu can see it afterward).
 5. Runs `POST /api/projects/demo-coffee/verify-live` (replays with `x-alibi-mode: verify`; SDK restores baseline, diffs, reports the run).
 
 ### 3. Inspect in the UI
 
-Open http://127.0.0.1:4100 — case timeline, run diffs, approve queue.
+Open http://127.0.0.1:4100 — Junnu’s case timeline, run diffs, approve queue.
 
 ### Extra smokes
 
 ```bash
-./scripts/smoke_junnu_laddu_sandboxes.sh   # concurrent isolated recorders
+./scripts/smoke_junnu_laddu_sandboxes.sh   # Junnu + Laddu concurrent sandboxes
 ./scripts/smoke_isolation_56.sh          # modes 5–6 (logical/local without cluster/Neon)
 ```
 
@@ -74,20 +74,26 @@ uvicorn app.main:app --app-dir apps/demo-coffee-py --port 4200
 
 Then run `./scripts/smoke_record_verify.sh`.
 
-## Manual curl (record one step)
+## Manual curl (Junnu records one step)
 
 ```bash
+# Junnu starts a private Record session
 SESSION=$(curl -s -X POST http://127.0.0.1:4100/api/projects/demo-coffee/sessions \
-  -H 'content-type: application/json' -H 'x-alibi-api-key: junnu-key-demo' -d '{}')
+  -H 'content-type: application/json' -H 'x-alibi-api-key: junnu-key-demo' \
+  -d '{"recorder":"junnu","isolationMode":"warm_pool"}')
 SID=$(echo "$SESSION" | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])")
 SBX=$(echo "$SESSION" | python3 -c "import json,sys; print(json.load(sys.stdin).get('sandboxId') or '')")
 
+# Drive the demo under Junnu’s sandbox
 curl -si -H 'x-alibi-sandbox: 1' -H "x-alibi-session-id: $SID" \
   ${SBX:+-H "x-alibi-sandbox-id: $SBX"} \
   http://127.0.0.1:4200/menu
 
+# Junnu can read his live session; Laddu with laddu-key-demo cannot while status=recording
 curl -s -H 'x-alibi-api-key: junnu-key-demo' "http://127.0.0.1:4100/api/sessions/$SID"
 ```
+
+Optional: start Laddu’s parallel session with `x-alibi-api-key: laddu-key-demo` and `{"recorder":"laddu"}` — expect a different `sandboxId`.
 
 ## Where data lives
 

@@ -6,7 +6,7 @@
 
 Alibi ships `apps/demo-coffee-py` (FastAPI) and `apps/demo-coffee` (Express): a tiny coffee shop with **real** Postgres and Redis side effects.
 
-### Journey
+### Journey (Junnu’s latte)
 
 | Step | API | Side effects that matter |
 |------|-----|--------------------------|
@@ -14,11 +14,11 @@ Alibi ships `apps/demo-coffee-py` (FastAPI) and `apps/demo-coffee` (Express): a 
 | 2 | `POST /orders` `{ drinkId, qty }` | **INSERT** into `orders`; Redis order status key |
 | 3 | `POST /orders/:id/pay` | **INSERT** into `payments`; Redis status → `paid` |
 
-Smoke path: `./scripts/smoke_record_verify.sh` after `docker compose up --build`.
+Smoke path: `./scripts/smoke_record_verify.sh` after `docker compose up --build` (records as Junnu).
 
 ### What “mocks alone” miss
 
-Suppose a teammate “simplifies” payment:
+Suppose a teammate “simplifies” payment while Junnu’s case still expects Redis `paid`:
 
 - HTTP still returns `200` and a payment JSON body.
 - But the handler **stops updating Redis**, or writes `amount_cents` wrong, or inserts two payment rows.
@@ -27,7 +27,7 @@ Suppose a teammate “simplifies” payment:
 |----------|--------|
 | Assert response JSON only (Postman / Pact-style) | **Pass** — shape looks fine |
 | Record outbound DB as **mocks** and replay without a live store | **Pass** — mocks replay the old queries; they never prove today’s code still mutates state |
-| **Alibi verify-live** | **Fail** — baseline restore + live diff catches missing Redis key update / wrong row |
+| **Alibi verify-live** (Laddu or CI on Junnu’s case) | **Fail** — baseline restore + live diff catches missing Redis key update / wrong row |
 
 The contract is the **ordered mutations and in-span reads**, not the HTTP envelope alone.
 
@@ -43,16 +43,22 @@ A mock that stubs Redis “always return paid” hides races where Pay never wro
 
 ### Concurrent recorders (Junnu and Laddu)
 
-Isolation modes give each Record session its own sandbox (`sandboxId`). Junnu’s latte order does not collide with Laddu’s espresso session. After **save case**, cases are **project-shared**; live sessions stay private to the recorder.
+Isolation modes give each Record session its own sandbox (`sandboxId`):
+
+1. Junnu starts Record → checks out sandbox A → orders a latte.
+2. Laddu starts Record → checks out sandbox B → orders an espresso.
+3. Their SQL schemas / Redis prefixes do not collide.
+4. Live sessions stay **private** (Laddu cannot read Junnu’s recording session).
+5. After Junnu **saves a case**, Laddu sees it project-wide and can verify-live or approve.
 
 Try: `./scripts/smoke_junnu_laddu_sandboxes.sh`.
 
 ### Failure resolution UX
 
-When verify-live fails:
+When verify-live fails on Junnu’s case:
 
-1. **Approve** — intentional product change; update the golden case from the run.
-2. **Re-record** — journey path changed; capture a new case (optionally new baseline).
+1. **Approve** — intentional product change; update the golden case from the run (Junnu or Laddu with approver role).
+2. **Re-record** — journey path changed; Junnu captures a new case (optionally new baseline).
 3. **Fix** — bug in the service; ship a fix and re-verify.
 4. **Suppress field** — volatile id/timestamp; ignore rule, then re-verify.
 
