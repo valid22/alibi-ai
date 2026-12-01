@@ -90,12 +90,35 @@ export interface ReadObservation {
   result?: unknown;
 }
 
+/** Browser UI action captured into a case (optional; API steps remain primary). */
+export type BrowserActionType =
+  | "navigate"
+  | "click"
+  | "fill"
+  | "select"
+  | "submit"
+  | "wait"
+  | "assert_text"
+  | "keydown";
+
+export interface BrowserAction {
+  type: BrowserActionType;
+  url?: string;
+  selector?: string;
+  value?: string;
+  label?: string;
+  timestamp: IsoTimestamp;
+}
+
 /**
  * One inbound API call = one step; plugins attach via request/trace span.
+ * Browser-driven captures may set `source: "browser"` with a `browser` action.
  */
 export interface Step {
   id: Id;
   order: number;
+  /** Origin of the step — API (default) or browser UI recorder. */
+  source?: "api" | "browser";
   request: {
     method: string;
     path: string;
@@ -110,6 +133,8 @@ export interface Step {
   reads: ReadObservation[];
   assertions: Assertion[];
   ignoreRules: IgnoreRule[];
+  /** Present when source is browser (or when a browser action preceded an API step). */
+  browser?: BrowserAction;
 }
 
 /**
@@ -332,7 +357,11 @@ export type AuditAction =
   | "stop_session"
   | "policy_update"
   | "ci_enqueue"
-  | "ci_run";
+  | "ci_run"
+  | "hosted_create"
+  | "hosted_provision"
+  | "hosted_stop"
+  | "browser_step";
 
 export interface AuditEvent {
   id: Id;
@@ -417,4 +446,61 @@ export interface CiVerifyJob {
   startedAt?: IsoTimestamp;
   finishedAt?: IsoTimestamp;
   batchId?: Id;
+}
+
+/* ─── Hosted environments (optional managed staging) ─── */
+
+export type HostedEnvProvider = "compose" | "managed" | "byo";
+export type HostedEnvStatus =
+  | "pending"
+  | "provisioning"
+  | "ready"
+  | "error"
+  | "stopped";
+
+export interface HostedEnvironmentEndpoints {
+  app?: string;
+  postgres?: string;
+  redis?: string;
+  controlPlane?: string;
+  kafka?: string;
+  s3?: string;
+}
+
+/**
+ * Optional Alibi-managed (or compose-templated) staging environment.
+ * Users may still BYO staging; this is the hosted path when enabled.
+ */
+export interface HostedEnvironment {
+  id: Id;
+  projectId: Id;
+  name: string;
+  status: HostedEnvStatus;
+  provider: HostedEnvProvider;
+  region?: string;
+  isolationMode?: IsolationMode;
+  endpoints?: HostedEnvironmentEndpoints;
+  /** Opaque provider config / template vars (no secrets). */
+  config?: Record<string, unknown>;
+  lastError?: string;
+  createdAt: IsoTimestamp;
+  updatedAt: IsoTimestamp;
+}
+
+/** Config file shape for hosted env templates (see docker/hosted.example.json). */
+export interface HostedEnvTemplate {
+  version: 1;
+  provider: HostedEnvProvider;
+  name: string;
+  region?: string;
+  isolationMode?: IsolationMode;
+  composeFile?: string;
+  services?: {
+    app?: { image?: string; port?: number };
+    postgres?: { image?: string; database?: string };
+    redis?: { image?: string; db?: number };
+    kafka?: { image?: string };
+    minio?: { image?: string; bucket?: string };
+  };
+  env?: Record<string, string>;
 }

@@ -96,12 +96,12 @@ Primary visual: **step timeline**, not a metrics dashboard.
 - Basic ignore rules (timestamps, ids)
 - Demo “coffee shop” sample app for the happy path
 
-**Out (later)**
+**Out (later) / partial**
 
-- Hosted/provisioned envs
-- UI/browser step recording
+- ~~Hosted/provisioned envs~~ — API + compose template + UI hooks shipped; managed cloud deferred
+- ~~UI/browser step recording~~ — control-plane Browser drive + `/recorder.js` into cases; Playwright verify replay deferred
+- ~~Kafka/S3/queue plugins~~ — observe/snapshot/restore shipped (in-memory defaults); real broker/AWS adapters deferred
 - Contract-only verify mode
-- Kafka/S3/queue plugins
 - Auto suite dependency graph
 - Multi-framework auto-instrumentation beyond Express/FastAPI
 
