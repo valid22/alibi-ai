@@ -150,7 +150,7 @@ export async function runWithSpanAsync<T>(
   return spanAls.run({ span, buffer: new ObservationBuffer() }, fn);
 }
 
-/* ─── Sandbox binding (isolation modes 1–4) ─── */
+/* ─── Sandbox binding (isolation modes 1–6) ─── */
 
 export type IsolationMode =
   | "schema_prefix"
@@ -160,7 +160,12 @@ export type IsolationMode =
   | "k8s_job"
   | "branch_db";
 
-export type DataPlane = "schema_prefix" | "dedicated_db" | "docker_session";
+export type DataPlane =
+  | "schema_prefix"
+  | "dedicated_db"
+  | "docker_session"
+  | "k8s_job"
+  | "branch_db";
 
 export interface SandboxBinding {
   id: string;
@@ -174,6 +179,8 @@ export interface SandboxBinding {
   redisDb: number;
   redisUrl?: string;
   docker?: Record<string, unknown>;
+  k8s?: Record<string, unknown>;
+  branch?: Record<string, unknown>;
   recorder?: string;
   extras?: Record<string, unknown>;
 }
@@ -203,6 +210,8 @@ export function sandboxBindingFromApi(
         : 1,
     redisUrl: redis.url != null ? String(redis.url) : undefined,
     docker: payload.docker as Record<string, unknown> | undefined,
+    k8s: payload.k8s as Record<string, unknown> | undefined,
+    branch: payload.branch as Record<string, unknown> | undefined,
     recorder: payload.recorder != null ? String(payload.recorder) : undefined,
   };
 }

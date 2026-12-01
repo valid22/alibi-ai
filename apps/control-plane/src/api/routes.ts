@@ -369,18 +369,30 @@ api.post("/projects/:id/sandboxes", (req, res) => {
   if (
     mode !== "schema_prefix" &&
     mode !== "dedicated_db" &&
-    mode !== "docker_session"
+    mode !== "docker_session" &&
+    mode !== "k8s_job" &&
+    mode !== "branch_db"
   ) {
     res.status(400).json({
-      error: "mode must be schema_prefix | dedicated_db | docker_session",
+      error:
+        "mode must be schema_prefix | dedicated_db | docker_session | k8s_job | branch_db",
     });
     return;
   }
   try {
-    const sandbox = createSandbox(req.params.id, mode, {
-      label: req.body?.label,
-      provision: req.body?.provision !== false,
-    });
+    const sandbox = createSandbox(
+      req.params.id,
+      mode as
+        | "schema_prefix"
+        | "dedicated_db"
+        | "docker_session"
+        | "k8s_job"
+        | "branch_db",
+      {
+        label: req.body?.label,
+        provision: req.body?.provision !== false,
+      },
+    );
     res.status(201).json(sandbox);
   } catch (err) {
     res.status(400).json({ error: (err as Error).message });

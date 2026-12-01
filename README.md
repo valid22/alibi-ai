@@ -35,7 +35,7 @@ Smoke record → verify:
 
 Mark sandbox traffic with `x-alibi-sandbox: 1` and `x-alibi-sandbox-id` from Record Start.
 
-**Isolation modes (shipped):** (1) schema+prefix · (2) dedicated DB+Redis DB · (3) **warm pool (default)** · (4) per-session Docker (`docker-compose.sandbox.yml`). Roadmap: (5) k8s · (6) branch DBs. Concurrent recorders (Alice/Bob) each check out a distinct `sandboxId`.
+**Isolation modes (shipped):** (1) schema+prefix · (2) dedicated DB+Redis DB · (3) **warm pool (default)** · (4) per-session Docker (`docker-compose.sandbox.yml`) · (5) k8s Job/Pod (`k8s/sandbox/`) · (6) branchable Postgres + Redis prefix (`local` or Neon). Concurrent recorders (Alice/Bob) each check out a distinct `sandboxId`. Modes 5–6 degrade to logical/local bindings when cluster/Neon credentials are absent — see `k8s/sandbox/README.md` and `./scripts/smoke_isolation_56.sh`.
 
 ## SDK (Python-first)
 

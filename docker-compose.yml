@@ -6,6 +6,8 @@
 #   (2) dedicated DB + Redis DB index — set ALIBI_POOL_DATA_PLANE=dedicated_db
 #   (3) warm sandbox pool — DEFAULT on Record Start (checkout)
 #   (4) per-session Docker — docker-compose.sandbox.yml via isolationMode=docker_session
+#   (5) k8s Job/Pod — k8s/sandbox/ via isolationMode=k8s_job
+#   (6) branch DB — local TEMPLATE or Neon via isolationMode=branch_db
 #
 # Mark traffic: x-alibi-sandbox: 1 and x-alibi-sandbox-id: <id from session>.
 
