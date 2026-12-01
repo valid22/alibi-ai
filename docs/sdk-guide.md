@@ -41,7 +41,7 @@ Per-request override (when sandbox header present): `x-alibi-mode: record|verify
 
 | Area | Behavior |
 |------|----------|
-| Auth / tenancy | API keys (`x-alibi-api-key` / Bearer). Live Record sessions private to recorder; saved cases/runs shared project-wide. Approve requires role + audit. |
+| Auth / tenancy | API keys (`x-alibi-api-key` / Bearer). Live Record sessions private to recorder (Junnu’s live session ≠ Laddu’s view); saved cases/runs shared project-wide. Approve requires role + audit. Seed demos: `junnu-key-demo` / `laddu-key-demo`. |
 | Baselines | Object-store refs under `ALIBI_OBJECT_STORE_DIR`, sha256 checksums, schema fingerprints, `POST …/baselines/rebase` |
 | CI | Default **immediate** verify-live Action; optional **queued** batch (`verify-queued.yml`). Artifacts: junit + SARIF |
 | Observability | Spans/metrics (`alibi.observability.metrics`); secret redaction on step bodies/SQL (`ALIBI_REDACT=1`) |
@@ -175,12 +175,18 @@ POST /api/hosted-envs/:id/provision
 | 6 | `branch_db` | Branchable Postgres (`ALIBI_BRANCH_PROVIDER=local|neon`) + Redis prefix |
 
 ```bash
-# Concurrent recorders — distinct sandboxId each
-curl -X POST .../projects/demo-coffee/sessions -d '{"recorder":"junnu"}'
-curl -X POST .../projects/demo-coffee/sessions -d '{"recorder":"laddu"}'
+# Concurrent recorders — Junnu and Laddu each get a distinct sandboxId
+curl -X POST .../projects/demo-coffee/sessions \
+  -H 'x-alibi-api-key: junnu-key-demo' \
+  -H 'content-type: application/json' \
+  -d '{"recorder":"junnu","isolationMode":"warm_pool"}'
+curl -X POST .../projects/demo-coffee/sessions \
+  -H 'x-alibi-api-key: laddu-key-demo' \
+  -H 'content-type: application/json' \
+  -d '{"recorder":"laddu","isolationMode":"warm_pool"}'
 ```
 
-Drive the target with `x-alibi-sandbox-id: <id>` (SDK binds schema/prefix/DB for plugins).
+Drive each brother’s traffic with his own `x-alibi-sandbox-id` (SDK binds schema/prefix/DB for plugins). After Junnu saves a case, Laddu can list/run it project-wide.
 
 Pool APIs: `GET/POST /api/projects/:id/sandboxes`, `POST .../sandboxes/warm`, `POST .../sandboxes/pool`, `POST .../sandboxes/reap` (orphan reaper; also `POST /api/sandboxes/reap`).
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Concurrent Record: Junnu and Laddu (cat brothers) each get a distinct sandbox_id (warm pool default).
+# Concurrent Record: Junnu and Laddu each get a distinct sandbox_id (warm pool default).
 set -euo pipefail
 CP="${ALIBI_CONTROL_PLANE_URL:-http://127.0.0.1:4100}"
 

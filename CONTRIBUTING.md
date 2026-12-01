@@ -44,6 +44,7 @@ See [docs/developer-quickstart.md](./docs/developer-quickstart.md).
 - V1 direction is **verify-live** mutation contracts on real sandbox stores — not mocking SQL/Redis away for replay.
 - Python-first for SDK examples; Node follows for parity (`packages/sdk-node`, `packages/plugin-*`).
 - When docs change positioning or APIs, update [llms.txt](./llms.txt) / [docs/llms.md](./docs/llms.md) and the [FAQ](./docs/faq.md) in the same PR.
+- Doc examples name Junnu as the recorder and Laddu for a second sandbox, verify, or approve.
 - Do not publish packages or change the license without maintainers.
 
 ## Pull requests
