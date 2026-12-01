@@ -40,7 +40,7 @@ Demo seed creates `local-demo` for `demo-coffee` on control-plane boot.
 
 ## SDK wiring
 
-Once `ready`, copy endpoints into the target app env (`DATABASE_URL`, `REDIS_URL`, optional Kafka/S3/queue prefixes). Isolation modes 1–4 still apply inside the hosted slot; modes 5–6 remain roadmap.
+Once `ready`, copy endpoints into the target app env (`DATABASE_URL`, `REDIS_URL`, optional Kafka/S3/queue prefixes). Isolation modes **1–6** still apply inside the hosted slot (default warm pool; 5–6 use logical/local fallbacks when cluster/Neon credentials are absent).
 
 ## Deferred
 

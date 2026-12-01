@@ -4,9 +4,9 @@ Locked decisions from product discussion (2026-11-28).
 
 ## Product thesis
 
-Alibi.AI is a **living contract of API side effects**: record ordered inbound API calls plus all in-span state mutations and selective reads (SQL, Redis, later plugins), then verify against that contract. Failures surface cross-team drift; resolve by **approve**, **re-record**, or **fix**.
+Alibi.AI is a **living contract of API side effects**: record ordered inbound API calls plus all in-span state mutations and selective reads (SQL, Redis, optional Kafka/S3/queue plugins), then verify against that contract. Failures surface cross-team drift; resolve by **approve**, **re-record**, or **fix**.
 
-Not a Postman clone. Backend capture only. Open source; BYO staging.
+Not a Postman clone. Backend capture primary (optional browser authoring aid). Open source; BYO staging.
 
 ## Locked decisions
 
@@ -25,8 +25,8 @@ Not a Postman clone. Backend capture only. Open source; BYO staging.
 | Diff scope | Touched rows/keys + optional watch lists |
 | Assertions | Editable; ignore volatiles; pin business fields |
 | Verify | V1 = verify-live only |
-| UI recording | No UI/DOM step recording in V1 |
-| Hosting | Users point SDK at their staging/sandbox; optional compose template later |
+| UI recording | Optional browser authoring aid (`/recorder.js` + Browser drive); verify-live still gates on SDK side-effect diffs (Playwright replay deferred) |
+| Hosting | BYO staging default; optional hosted-env API + compose template (managed cloud deferred) |
 | Repo | GitHub |
 
 ## Domain model
@@ -56,7 +56,7 @@ Workspace
 ┌──────────────────────────▼──────────────────────────────┐
 │  Target app (BYO staging) + Alibi SDK                   │
 │  middleware (record|verify|off) · span/request id       │
-│  plugins: sql() · redis()  → mutations + span reads     │
+│  plugins: sql · redis · kafka · s3 · queue              │
 └─────────────────────────────────────────────────────────┘
          │                         │
     sandbox SQL               sandbox Redis
@@ -85,16 +85,17 @@ Primary visual: **step timeline**, not a metrics dashboard.
 
 ## MVP scope
 
-**In**
+**In (shipped)**
 
-- Monorepo on GitHub (app + SDK packages + SQL/Redis plugins)
-- Control plane: projects, suites, cases, baselines, record session, runs
-- SDK: Node (Express) + Python (FastAPI) stubs with shared concepts
-- Plugins: PostgreSQL + Redis
-- Baseline capture / activate / restore
+- Monorepo on GitHub (app + SDK packages + SQL/Redis/Kafka/S3/queue plugins)
+- Control plane: projects, suites, cases, baselines, record session, runs, approve/re-record
+- SDK: Node (Express) + Python (FastAPI) with shared concepts and plugin parity
+- Plugins: PostgreSQL + Redis (first-class); Kafka/S3/queue (in-memory defaults)
+- Baseline capture / activate / restore + object-store checksums
 - Record → save case → verify-live → fail with diff → approve or re-record
+- Isolation modes 1–6 (default warm pool)
 - Basic ignore rules (timestamps, ids)
-- Demo “coffee shop” sample app for the happy path
+- Demo “coffee shop” sample apps (FastAPI + Express)
 
 **Out (later) / partial**
 
@@ -104,16 +105,17 @@ Primary visual: **step timeline**, not a metrics dashboard.
 - Contract-only verify mode
 - Auto suite dependency graph
 - Multi-framework auto-instrumentation beyond Express/FastAPI
+- Published npm / PyPI packages
 
 ## Suggested build order
 
-1. Domain types + case/baseline/run store schema
-2. Plugin contract + SQL + Redis reference plugins
-3. SDK middleware (record path) + sample coffee API
-4. Control plane API + Record/Stop session
-5. Verify-live + diff + approve/re-record
-6. Minimal UI (timeline-first)
-7. Docs: 3-line SDK quickstart + baseline ops
+1. ~~Domain types + case/baseline/run store schema~~
+2. ~~Plugin contract + SQL + Redis reference plugins~~
+3. ~~SDK middleware (record path) + sample coffee API~~
+4. ~~Control plane API + Record/Stop session~~
+5. ~~Verify-live + diff + approve/re-record~~
+6. ~~Minimal UI (timeline-first)~~
+7. Docs: positioning, FAQ, LLM discovery, use-case narrative (this pass)
 
 ## Production foundations (shipped)
 

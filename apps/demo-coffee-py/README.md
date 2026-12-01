@@ -1,10 +1,13 @@
 # Demo coffee shop (Python / FastAPI)
 
-Realistic target app for Alibi record → verify-live:
+Primary narrative demo for Alibi record → verify-live (why mocks alone fail on multi-store checkout):
 
+- Journey: `GET /menu` → `POST /orders` → `POST /orders/:id/pay`
 - **Postgres** sandbox schema (`alibi_sandbox`) — `menu_items`, `orders`, `payments`
-- **Redis** sandbox DB/prefix — menu cache + order status keys
+- **Redis** sandbox DB/prefix — menu cache + order status keys + id sequences
 - Alibi SDK middleware (`ALIBI_MODE=off|record|verify`)
+
+Story and comparison: [docs/use-cases.md](../../docs/use-cases.md).
 
 ## Local (without Docker)
 

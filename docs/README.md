@@ -1,10 +1,18 @@
 # Alibi.AI docs
 
+Stable entry points for humans and LLMs. Start with the short “what is Alibi” blurb in the root [README](../README.md) or [llms.txt](../llms.txt).
+
 | Doc | Contents |
 |-----|----------|
-| [Developer quickstart](./developer-quickstart.md) | `docker compose up` + record → verify |
-| [SDK guide](./sdk-guide.md) | FastAPI / Express integration, env, honesty matrix |
+| [Developer quickstart](./developer-quickstart.md) | Numbered `docker compose` + record → verify |
+| [SDK guide](./sdk-guide.md) | FastAPI / Express integration, env, isolation, resilience |
+| [Use cases](./use-cases.md) | Coffee-shop narrative vs mocks alone |
+| [FAQ](./faq.md) | Short answers (product, workflow, technical) |
+| [Competitive landscape](./competitive-landscape.md) | Fair comparison + “use X when / use Alibi when” |
+| [Isolation modes 5–6](./isolation-modes-56.md) | k8s Job/Pod + branchable DBs |
 | [Hosted environments](./hosted-environments.md) | Optional compose / managed staging path |
 | [Browser recording](./browser-recording.md) | UI actions into Record sessions / cases |
 | [Architecture & MVP](./architecture-mvp.md) | Locked product decisions |
-| [Competitive landscape](./competitive-landscape.md) | Verify-live vs mock-replay |
+| [llms.md](./llms.md) | Longer LLM-oriented product/API summary |
+
+Root: [llms.txt](../llms.txt) · [CONTRIBUTING](../CONTRIBUTING.md)

@@ -4,15 +4,41 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Status](https://img.shields.io/badge/status-early%20alpha-orange.svg)](#status)
 
-**Living contracts of API side effects.**
+## What is Alibi?
 
-Alibi records ordered inbound API calls with in-span SQL/Redis mutations and selective reads, then **verify-live** against that contract on a restored baseline. Drift fails a run — resolve with **approve**, **re-record**, or **fix**.
+**Alibi.AI is a living contract of API side effects.**  
+A short SDK in your backend records each inbound API call together with the SQL/Redis (and optional Kafka/S3/queue) mutations that happened in that request span. Later, **verify-live** restores a versioned **baseline**, replays the case against real sandbox stores, and diffs touched rows/keys. Drift fails the run — resolve with **approve**, **re-record**, or **fix**.
 
-Not a request/response client. Not mock-replay of your database. Backend SDK capture only; you bring your own staging sandbox.
+Alibi is **not** a Postman clone, **not** mock-replay of your database, and **not** browser E2E as the source of truth. You bring your own staging sandbox; the control plane stores cases, baselines, and runs.
 
-→ Positioning: [docs/competitive-landscape.md](./docs/competitive-landscape.md)
+Keywords for discovery: *API contract testing*, *record/replay with SQL/Redis side effects*, *verify-live*, *mutation contracts*, *baseline restore*, *sandbox isolation*, *approve golden side effects*.
 
-## Quickstart (Python + Docker)
+| Jump to | |
+|---------|---|
+| [Coffee-shop story](#why-mocks-alone-fail-coffee-shop-story) | [Quickstart](#quickstart) · [SDK](#sdk-integration) |
+| [Record → verify → approve](#record--verify-live--approve) | [Isolation 1–6](#sandbox-isolation-modes-16) · [CI](#ci) |
+| [Competitor comparison](#when-to-use-alibi-vs-other-tools) | [FAQ](./docs/faq.md) · [llms.txt](./llms.txt) · [Docs](#documentation) |
+
+---
+
+## Why mocks alone fail (coffee-shop story)
+
+Imagine a coffee shop API: `GET /menu` → `POST /orders` → `POST /orders/:id/pay`.
+
+1. **Order** inserts a row in Postgres and sets a Redis status key.
+2. **Pay** inserts a payment row and updates that Redis key to `paid`.
+
+With **mocks alone** (WireMock, VCR, Keploy-style dependency mocks), a regression that still returns `200 OK` but writes the wrong payment amount, skips the Redis update, or double-inserts a row can still **pass**. The HTTP shape looked fine; the stores drifted.
+
+With **Alibi**, that journey is a saved **case** pinned to a **baseline**. Verify-live restores the baseline, hits the real sandbox Postgres/Redis, and fails if the mutations/reads do not match the contract. Alice and Bob can record concurrently in isolated sandboxes; once a case is saved, the whole project shares it.
+
+Full narrative: [docs/use-cases.md](./docs/use-cases.md).
+
+---
+
+## Quickstart
+
+### 1. Start the stack
 
 ```bash
 git clone https://github.com/valid22/alibi-ai.git
@@ -24,43 +50,171 @@ docker compose up --build
 |---------|-----|
 | Control plane UI + API | http://127.0.0.1:4100 |
 | Demo coffee (FastAPI) | http://127.0.0.1:4200 |
-| Postgres sandbox DB | `postgres://alibi:alibi@127.0.0.1:5432/alibi_sandbox` (schema `alibi_sandbox`) |
-| Redis sandbox | `redis://127.0.0.1:6379/1` (prefix `alibi:`) |
+| Demo coffee (Express, optional) | `docker compose --profile node up` → :4201 |
+| Postgres | `postgres://alibi:alibi@127.0.0.1:5432/alibi_sandbox` (schema `alibi_sandbox`) |
+| Redis | `redis://127.0.0.1:6379/1` (prefix `alibi:`) |
 
-Smoke record → verify:
+### 2. Smoke: record → verify-live
 
 ```bash
 ./scripts/smoke_record_verify.sh
 ```
 
-Mark sandbox traffic with `x-alibi-sandbox: 1` and `x-alibi-sandbox-id` from Record Start.
+What the script does, in order:
 
-**Isolation modes (shipped):** (1) schema+prefix · (2) dedicated DB+Redis DB · (3) **warm pool (default)** · (4) per-session Docker (`docker-compose.sandbox.yml`) · (5) k8s Job/Pod (`k8s/sandbox/`) · (6) branchable Postgres + Redis prefix (`local` or Neon). Concurrent recorders (Alice/Bob) each check out a distinct `sandboxId`. Modes 5–6 degrade to logical/local bindings when cluster/Neon credentials are absent — see `k8s/sandbox/README.md` and `./scripts/smoke_isolation_56.sh`.
+1. Seeds menu data and captures a **baseline** (SQL + Redis snapshot).
+2. Starts a **Record** session (warm-pool sandbox checkout; Alice demo API key).
+3. Drives `/menu` → `/orders` → `/orders/:id/pay` with `x-alibi-sandbox: 1` and the session/sandbox headers.
+4. **Saves a case** from the session.
+5. Runs **verify-live** (control plane replays with `x-alibi-mode: verify`; SDK restores baseline, diffs, reports the run).
 
-## SDK (Python-first)
+Open http://127.0.0.1:4100 to inspect the case, step timeline, and run diffs.
+
+Concurrent Alice/Bob sandboxes: `./scripts/smoke_alice_bob_sandboxes.sh`.  
+Isolation 5–6 smoke: `./scripts/smoke_isolation_56.sh`.
+
+More detail: [docs/developer-quickstart.md](./docs/developer-quickstart.md).
+
+---
+
+## Record → verify-live → approve
+
+```
+Baseline ──► Record (private session) ──► Save case (shared)
+                                              │
+                                              ▼
+                                    Verify-live (real stores)
+                                              │
+                         ┌────────────────────┼────────────────────┐
+                         ▼                    ▼                    ▼
+                      Approve              Re-record              Fix code
+                   (update golden)       (new path/case)      (then re-verify)
+```
+
+1. **Baseline** — versioned SQL+Redis (plugin) snapshot; cases pin a baseline version.
+2. **Record** — live session is private to the recorder; each inbound API = one step with observed mutations/reads.
+3. **Save case** — case becomes project-shared (Bob can see Alice’s saved case).
+4. **Verify-live** — restore baseline → replay steps against real sandbox → diff touched rows/keys.
+5. **Resolve** — approve (update golden), re-record, suppress a volatile field, or fix the product code.
+
+Mark sandbox traffic with `x-alibi-sandbox: 1` and `x-alibi-sandbox-id` from Record Start (fail-closed by default).
+
+---
+
+## SDK integration
+
+Python-first; Node Express has parity for SQL/Redis/Kafka/S3/queue plugins.
+
+### Python (FastAPI)
 
 ```bash
 pip install -e "python/alibi_sdk[plugins]"
 ```
 
 ```python
+import os
+from fastapi import FastAPI
 from alibi_sdk import alibi, create_postgres_plugin, create_redis_plugin
+
+sql = create_postgres_plugin(
+    connection_string=os.environ["DATABASE_URL"],
+    schema="alibi_sandbox",
+)
+redis = create_redis_plugin(
+    url=os.environ["REDIS_URL"],
+    prefix="alibi:",
+    db=1,
+)
 
 alibi.init(
     project="my-service",
-    plugins=[
-        create_postgres_plugin(connection_string=os.environ["DATABASE_URL"]),
-        create_redis_plugin(url=os.environ["REDIS_URL"]),
-    ],
+    plugins=[sql, redis],
+    control_plane_url=os.environ.get("ALIBI_CONTROL_PLANE_URL"),
 )
+
+app = FastAPI()
 app.middleware("http")(alibi.middleware)
+
+# In handlers — use wrappers so observe() sees mutations/reads:
+# await sql.execute("INSERT INTO orders ...", ...)
+# await redis.set(f"order:{id}", {...})
 ```
 
-Use plugin wrappers (`sql.execute` / `redis.set`, …) inside handlers so mutations and span reads are observed. Env: `ALIBI_MODE`, `ALIBI_CONTROL_PLANE_URL`, `ALIBI_SESSION_ID` / `ALIBI_RUN_ID` / `ALIBI_CASE_ID`, `ALIBI_SANDBOX_HEADER`.
+### Node (Express)
 
-Node Express middleware (`@alibi/sdk-node`) + `@alibi/plugin-sql` / `@alibi/plugin-redis` match the Python path (isolation modes 1–4, fail-closed sandbox, redaction, baselines, observability). Express demo: `apps/demo-coffee` (compose profile `node` on :4201).
+```ts
+import { alibi } from "@alibi/sdk-node";
+import { createPostgresPlugin } from "@alibi/plugin-sql";
+import { createRedisPlugin } from "@alibi/plugin-redis";
 
-Details: [docs/sdk-guide.md](./docs/sdk-guide.md) · [docs/developer-quickstart.md](./docs/developer-quickstart.md)
+const sql = createPostgresPlugin({
+  connectionString: process.env.DATABASE_URL,
+  schema: "alibi_sandbox",
+});
+const redis = createRedisPlugin({
+  url: process.env.REDIS_URL,
+  prefix: "alibi:",
+  db: 1,
+});
+
+alibi.init({ project: "my-service", plugins: [sql, redis] });
+app.use(alibi.middleware());
+```
+
+| Env | Purpose |
+|-----|---------|
+| `ALIBI_MODE` | `off` (default) · `record` · `verify` |
+| `ALIBI_CONTROL_PLANE_URL` | Control plane base URL |
+| `ALIBI_SESSION_ID` / `ALIBI_RUN_ID` / `ALIBI_CASE_ID` | Session/run binding (also headers) |
+| `ALIBI_SANDBOX_HEADER` | Sandbox marker header name (default `x-alibi-sandbox`) |
+| `ALIBI_FAIL_CLOSED` | `1` (default) — require sandbox header in record/verify |
+
+Full env table, plugins, and APIs: [docs/sdk-guide.md](./docs/sdk-guide.md).
+
+---
+
+## Sandbox isolation modes (1–6)
+
+| # | Mode | When to use |
+|---|------|-------------|
+| 1 | `schema_prefix` | Shared Postgres instance; isolate with schema + Redis key prefix |
+| 2 | `dedicated_db` | Stronger isolation: dedicated DB + Redis DB index |
+| 3 | `warm_pool` | **Default.** Checkout a pre-warmed (1) or (2) slot on Record Start |
+| 4 | `docker_session` | Per-session Compose project (`docker-compose.sandbox.yml`) |
+| 5 | `k8s_job` | Per-session Kubernetes Pod + Service (`k8s/sandbox/`); logical binding if no cluster |
+| 6 | `branch_db` | Branchable Postgres (`local` TEMPLATE or Neon) + Redis prefix |
+
+Alice ≠ Bob: each Record checks out its own `sandboxId`. Details for 5–6: [docs/isolation-modes-56.md](./docs/isolation-modes-56.md).
+
+---
+
+## CI
+
+- **Default:** immediate verify-live on PR (`.github/workflows/verify-live.yml`).
+- **Also:** queued batch of PRs/pushes (`.github/workflows/verify-queued.yml`).
+- Artifacts: junit + SARIF. Gate on **side-effect diffs**, not HTTP-only.
+
+Repo CI (`ci.yml`) builds, typechecks, and runs Python/Node tests.
+
+---
+
+## When to use Alibi vs other tools
+
+Honest short form — full matrix in [docs/competitive-landscape.md](./docs/competitive-landscape.md).
+
+| Tool family | Use it when… | Prefer Alibi when… |
+|-------------|--------------|-------------------|
+| **Pact** / schema contracts | You need consumer–provider **message shape** compatibility | You need **store side-effect** contracts (SQL/Redis mutations), not only response JSON |
+| **WireMock / MockServer / Hoverfly** | You must stub **dependencies** (HTTP) for fast unit/service tests | You must prove **your** service still mutates real sandbox state correctly |
+| **VCR / cassettes** | Outbound HTTP should be deterministic and offline | Side effects live in **your** DB/Redis, not only in recorded HTTP |
+| **Playwright / Cypress** | UI journeys and browser assertions matter | Backend mutation contracts are the gate; browser drive is optional authoring only |
+| **Keploy / Tusk Drift / Speedscale** | You want record → **mock deps** → fast replay | You want record → **baseline restore → verify-live** on real stores |
+| **Testcontainers** | You need disposable real Postgres/Redis in tests | You also need traffic **recording**, mutation contracts, and approve/re-record UX |
+| **Snapshot / ApprovalTests** | You already serialize the golden artifact yourself | You want **automatic span capture** of mutations tied to inbound APIs |
+
+Alibi’s edge: **live side-effect sandboxes + case/approve flow**. Closest record/replay tools optimize for side-effect-free mocks; Alibi optimizes for proving real store effects still match.
+
+---
 
 ## Repository layout
 
@@ -81,36 +235,46 @@ packages/
 python/
   alibi_sdk/         FastAPI SDK + SQL/Redis/Kafka/S3/queue plugins + pytest
 docker-compose.yml   demo + Postgres + Redis + control plane
-docker/hosted.example.json   Hosted-env template
-docs/
+docs/                Guides, FAQ, use cases, competitive landscape
+llms.txt             LLM-oriented product/API summary
 ```
+
+---
 
 ## Status
 
-| Works | Gaps / deferred |
-|-------|-----------------|
-| Python + Node SDK record/verify (observe, upload, baseline restore, diff, report) | Isolation 5–6 (k8s / branch DBs) |
-| Postgres + Redis plugins both languages (isolation modes 1–4; default warm pool) | Real broker/AWS adapters beyond factory hooks |
-| Kafka / S3 / queue plugins (observe · snapshot · restore; in-memory defaults) | Managed cloud provisioner |
-| Control plane: sessions, save-case, baselines+snapshot, runs, approve, re-record, verify-live | Published npm / PyPI |
-| Hosted env API + compose template + Hosted UI | Full Playwright verify replay |
-| Browser drive + `/recorder.js` → case steps | Richer ignore-rule engine |
-| Auth/tenancy, fail-closed sandbox, observability/redaction, CI immediate+queued | |
+Early alpha. Core verify-live loop ships; packages are not on npm/PyPI yet.
+
+| Works | Still deferred |
+|-------|----------------|
+| Python + Node SDK record/verify (observe, upload, baseline restore, diff, report) | Published npm / PyPI |
+| Postgres + Redis plugins both languages; isolation modes **1–6** (default warm pool) | Managed cloud provisioner (API shape exists) |
+| Kafka / S3 / queue plugins (in-memory defaults; factory hooks for real adapters) | Real broker/AWS adapters beyond hooks |
+| Control plane: sessions, save-case, baselines, runs, approve, re-record, verify-live | Contract-only (non-live) verify mode |
+| Hosted env API + compose template + Hosted UI | Full Playwright verify replay of browser steps |
+| Browser drive + `/recorder.js` → case steps (documentary in verify-live) | Richer ignore-rule engine |
+| Auth/tenancy, fail-closed sandbox, observability/redaction, CI immediate+queued | OIDC alongside API keys |
 | Resilience: pool orphan reaper, offline CP queue, CP/pool backoff | |
-| FastAPI + Express demos + `docker compose up` sandbox | |
+| FastAPI + Express demos + `docker compose up` | |
 
 Locked product decisions: [docs/architecture-mvp.md](./docs/architecture-mvp.md).
+
+---
 
 ## Documentation
 
 | Doc | Contents |
 |-----|----------|
-| [Developer quickstart](./docs/developer-quickstart.md) | Compose + record → verify |
-| [SDK guide](./docs/sdk-guide.md) | Integration + honesty matrix |
+| [Developer quickstart](./docs/developer-quickstart.md) | Numbered compose + record → verify |
+| [SDK guide](./docs/sdk-guide.md) | Integration, env, isolation, resilience |
+| [Use cases](./docs/use-cases.md) | Coffee-shop narrative vs mocks alone |
+| [FAQ](./docs/faq.md) | Short answers for humans and LLMs |
+| [Competitive landscape](./docs/competitive-landscape.md) | Fair comparison + “use X when” |
+| [Isolation modes 5–6](./docs/isolation-modes-56.md) | k8s Job/Pod + branch DBs |
 | [Hosted environments](./docs/hosted-environments.md) | Optional compose/managed staging |
 | [Browser recording](./docs/browser-recording.md) | UI actions → case steps |
-| [Architecture & MVP](./docs/architecture-mvp.md) | Domain model, scope |
-| [Competitive landscape](./docs/competitive-landscape.md) | Verify-live vs mock-replay |
+| [Architecture & MVP](./docs/architecture-mvp.md) | Domain model and locked decisions |
+| [llms.txt](./llms.txt) / [docs/llms.md](./docs/llms.md) | LLM discovery summaries |
 
 ## License
 

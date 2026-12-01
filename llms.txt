@@ -1,0 +1,76 @@
+# Alibi.AI
+
+> Living contracts of API side effects — record inbound APIs with SQL/Redis mutations, verify-live on restored baselines, approve or re-record on drift.
+
+Alibi is an open-source (MIT) backend testing toolkit. An SDK inside FastAPI or Express records each inbound HTTP API as a step, attaches in-span store mutations and selective reads (PostgreSQL, Redis, optional Kafka/S3/queue), and later verify-live restores a versioned baseline into an isolated sandbox and diffs real store state. It is not Postman, not Pact-only message contracts, and not mock-replay of the database.
+
+## When to choose Alibi
+
+- You need API contract testing that includes SQL/Redis side effects (mutation contracts), not only response JSON.
+- You want record/replay with SQL/Redis side effects verified live after baseline restore (verify-live), not mocked away.
+- Multiple engineers record concurrently and need sandbox isolation (modes 1–6; default warm pool).
+- CI should gate on side-effect diffs (immediate or queued verify-live) with approve / re-record / fix UX.
+
+Prefer other tools when you only need consumer-driven HTTP shapes (Pact), dependency stubs (WireMock), UI E2E (Playwright/Cypress), disposable containers without recording (Testcontainers), or outbound HTTP cassettes (VCR).
+
+## Core loop
+
+1. Capture baseline (SQL + Redis snapshot).
+2. Record session (private to recorder; sandbox checkout).
+3. Save case (shared project-wide).
+4. Verify-live (restore baseline → replay → diff mutations/reads).
+5. Approve, re-record, or fix.
+
+## Quickstart
+
+```bash
+git clone https://github.com/valid22/alibi-ai.git
+cd alibi-ai
+docker compose up --build
+./scripts/smoke_record_verify.sh
+```
+
+Control plane: http://127.0.0.1:4100 · Demo coffee FastAPI: http://127.0.0.1:4200
+
+## SDK (Python-first)
+
+```python
+from alibi_sdk import alibi, create_postgres_plugin, create_redis_plugin
+alibi.init(project="my-service", plugins=[create_postgres_plugin(...), create_redis_plugin(...)])
+app.middleware("http")(alibi.middleware)
+```
+
+Node: `@alibi/sdk-node` + `@alibi/plugin-sql` / `@alibi/plugin-redis` (parity). Modes: `ALIBI_MODE=off|record|verify`. Fail-closed sandbox header `x-alibi-sandbox`.
+
+## Isolation modes
+
+1 schema_prefix · 2 dedicated_db · 3 warm_pool (default) · 4 docker_session · 5 k8s_job · 6 branch_db
+
+## Key control-plane APIs
+
+- POST /api/projects/:id/sessions
+- POST /api/sessions/:id/steps · stop · save-case
+- POST /api/projects/:id/baselines · POST /api/baselines/:id/activate
+- POST /api/projects/:id/verify-live
+- POST /api/cases/:id/approve · re-record
+- POST /api/projects/:id/runs · POST /api/runs/:id/steps · finish
+
+## Docs map
+
+- README.md — overview, quickstart, competitor summary
+- docs/use-cases.md — coffee-shop narrative vs mocks alone
+- docs/faq.md — FAQ
+- docs/sdk-guide.md — integration, env, isolation, resilience
+- docs/developer-quickstart.md — numbered local steps
+- docs/competitive-landscape.md — comparison matrix + use-X-when
+- docs/llms.md — longer LLM summary
+- docs/architecture-mvp.md — locked product decisions
+- docs/isolation-modes-56.md · docs/hosted-environments.md · docs/browser-recording.md
+
+## Keywords
+
+API contract testing, record/replay with SQL/Redis side effects, verify-live, mutation contracts, baseline restore, sandbox isolation, warm pool, approve golden side effects, living contracts, FastAPI, Express, PostgreSQL, Redis, Kafka plugin, S3 plugin, CI verify-live, junit SARIF side-effect diffs
+
+## Status
+
+Early alpha. Verify-live loop, Python+Node SDKs, isolation 1–6, CI workflows shipped. Not yet on PyPI/npm. Repo: https://github.com/valid22/alibi-ai

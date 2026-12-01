@@ -1,8 +1,10 @@
 # Alibi.AI SDK guide
 
-> [Docs index](./README.md) · [Quickstart](./developer-quickstart.md) · [Architecture](./architecture-mvp.md)
+> [Docs index](./README.md) · [Quickstart](./developer-quickstart.md) · [FAQ](./faq.md) · [Use cases](./use-cases.md) · [Architecture](./architecture-mvp.md)
 
-Integration guide for the SDK **as shipped** in this repo. Python is the reference implementation; Node mirrors the middleware ↔ control-plane path.
+Integration guide for the SDK **as shipped** in this repo. Python is the reference implementation; Node mirrors the middleware ↔ control-plane path with SQL/Redis/Kafka/S3/queue plugin parity.
+
+**What is Alibi (one line):** living contracts of API side effects — record inbound APIs + store mutations, then **verify-live** on a restored baseline.
 
 ## Packages
 
