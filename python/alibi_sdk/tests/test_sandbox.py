@@ -34,6 +34,56 @@ def test_binding_from_api():
     assert b.recorder == "alice"
 
 
+def test_binding_from_api_k8s_and_branch():
+    k8s = SandboxBinding.from_api(
+        {
+            "id": "sb-k",
+            "projectId": "demo",
+            "mode": "k8s_job",
+            "dataPlane": "k8s_job",
+            "sql": {
+                "schema": "alibi_sandbox",
+                "connectionString": "postgres://alibi@127.0.0.1:30011/alibi_sandbox",
+            },
+            "redis": {"prefix": "alibi:", "db": 1, "url": "redis://127.0.0.1:30111/1"},
+            "k8s": {
+                "namespace": "alibi-sandboxes",
+                "jobName": "alibi-sbx-k1",
+                "status": "logical",
+            },
+        }
+    )
+    assert k8s.mode == "k8s_job"
+    assert k8s.k8s is not None
+    assert k8s.k8s["jobName"] == "alibi-sbx-k1"
+    assert "30011" in (k8s.sql_connection_string or "")
+
+    br = SandboxBinding.from_api(
+        {
+            "id": "sb-b",
+            "projectId": "demo",
+            "mode": "branch_db",
+            "dataPlane": "branch_db",
+            "sql": {
+                "schema": "public",
+                "database": "alibi_br_b1",
+                "connectionString": "postgres://x/alibi_br_b1",
+            },
+            "redis": {"prefix": "alibi:br_b1:", "db": 1},
+            "branch": {
+                "provider": "local",
+                "branchId": "br-b1-deadbeef",
+                "status": "local:created",
+            },
+        }
+    )
+    assert br.mode == "branch_db"
+    assert br.branch is not None
+    assert br.branch["provider"] == "local"
+    assert br.redis_prefix == "alibi:br_b1:"
+    assert br.sql_database == "alibi_br_b1"
+
+
 def test_plugin_uses_binding_schema():
     plugin = PostgresPlugin(connection_string="postgres://local/db", schema="alibi_sandbox")
     assert plugin.active_schema() == "alibi_sandbox"

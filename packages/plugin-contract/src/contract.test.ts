@@ -31,6 +31,50 @@ describe("plugin-contract", () => {
     assert.equal(b.recorder, "alice");
   });
 
+  it("sandboxBindingFromApi maps k8s_job and branch_db", () => {
+    const k8s = sandboxBindingFromApi({
+      id: "sb-k",
+      projectId: "demo",
+      mode: "k8s_job",
+      dataPlane: "k8s_job",
+      sql: {
+        schema: "alibi_sandbox",
+        connectionString: "postgres://alibi@127.0.0.1:30011/alibi_sandbox",
+      },
+      redis: { prefix: "alibi:", db: 1, url: "redis://127.0.0.1:30111/1" },
+      k8s: {
+        namespace: "alibi-sandboxes",
+        jobName: "alibi-sbx-k1",
+        status: "logical",
+      },
+    });
+    assert.equal(k8s.mode, "k8s_job");
+    assert.equal(k8s.k8s?.jobName, "alibi-sbx-k1");
+    assert.match(k8s.sqlConnectionString ?? "", /30011/);
+
+    const br = sandboxBindingFromApi({
+      id: "sb-b",
+      projectId: "demo",
+      mode: "branch_db",
+      dataPlane: "branch_db",
+      sql: {
+        schema: "public",
+        database: "alibi_br_b1",
+        connectionString: "postgres://x/alibi_br_b1",
+      },
+      redis: { prefix: "alibi:br_b1:", db: 1 },
+      branch: {
+        provider: "local",
+        branchId: "br-b1-deadbeef",
+        status: "local:created",
+      },
+    });
+    assert.equal(br.mode, "branch_db");
+    assert.equal(br.branch?.provider, "local");
+    assert.equal(br.redisPrefix, "alibi:br_b1:");
+    assert.equal(br.sqlDatabase, "alibi_br_b1");
+  });
+
   it("requirePinnedBinding is fail-closed", () => {
     assert.throws(() => requirePinnedBinding(), SandboxSafetyError);
     runWithSandbox(

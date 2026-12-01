@@ -193,7 +193,8 @@ export type RecordSessionStatus = "idle" | "recording" | "stopped";
  * 2 dedicated_db — dedicated Postgres DB + Redis DB index
  * 3 warm_pool — DEFAULT; checkout a pre-warmed (1) or (2) sandbox
  * 4 docker_session — per-session Docker/compose stack
- * Roadmap: 5 k8s_job, 6 branch_db
+ * 5 k8s_job — per-session Kubernetes Job/Pod sandbox
+ * 6 branch_db — branchable Postgres (+ Redis prefix)
  */
 export type IsolationMode =
   | "schema_prefix"
@@ -205,6 +206,12 @@ export type IsolationMode =
 
 /** Concrete data-plane kind used by pool members and direct modes 1/2. */
 export type SandboxDataPlane = "schema_prefix" | "dedicated_db";
+
+/** Ephemeral create-on-checkout data planes (not warm-pooled). */
+export type SandboxEphemeralPlane =
+  | "docker_session"
+  | "k8s_job"
+  | "branch_db";
 
 export type SandboxStatus =
   | "warming"
@@ -236,14 +243,43 @@ export interface SandboxDockerBinding {
   };
 }
 
+/** Mode 5 — per-session k8s Job/Pod (logical when cluster/kubectl absent). */
+export interface SandboxK8sBinding {
+  namespace: string;
+  jobName: string;
+  podName?: string;
+  manifestDir?: string;
+  status?: string;
+  endpoints?: {
+    postgres?: string;
+    redis?: string;
+    app?: string;
+  };
+}
+
+/**
+ * Mode 6 — branchable Postgres + Redis prefix.
+ * provider=local uses CREATE DATABASE TEMPLATE (CI-friendly);
+ * provider=neon calls Neon API when ALIBI_BRANCH_API_KEY is set.
+ */
+export interface SandboxBranchBinding {
+  provider: "local" | "neon" | string;
+  branchId: string;
+  parentBranch?: string;
+  database?: string;
+  status?: string;
+  connectionString?: string;
+  redisPrefix?: string;
+}
+
 /** One isolated data plane checked out to at most one Record session. */
 export interface Sandbox {
   id: Id;
   projectId: Id;
   /** Effective isolation for this instance (never warm_pool — that is a checkout strategy). */
   mode: Exclude<IsolationMode, "warm_pool">;
-  /** For pool members: underlying (1) or (2). */
-  dataPlane: SandboxDataPlane | "docker_session";
+  /** For pool members: underlying (1) or (2); ephemeral modes carry their own plane. */
+  dataPlane: SandboxDataPlane | SandboxEphemeralPlane;
   status: SandboxStatus;
   label?: string;
   sessionId?: Id;
@@ -251,6 +287,8 @@ export interface Sandbox {
   sql: SandboxSqlBinding;
   redis: SandboxRedisBinding;
   docker?: SandboxDockerBinding;
+  k8s?: SandboxK8sBinding;
+  branch?: SandboxBranchBinding;
   createdAt: IsoTimestamp;
   checkedOutAt?: IsoTimestamp;
 }

@@ -1,0 +1,79 @@
+# Per-session Kubernetes sandbox (isolation mode 5).
+# Rendered by control-plane with placeholders replaced, then:
+#   kubectl apply -f <rendered>
+#
+# Placeholders: {{NAMESPACE}} {{JOB_NAME}} {{PG_HOST_PORT}} {{REDIS_HOST_PORT}}
+#               {{APP_HOST_PORT}} {{POSTGRES_IMAGE}} {{REDIS_IMAGE}}
+#
+# Resource name keeps "job" in the API field (jobName) for historical naming;
+# the workload is a long-lived Pod (Postgres + Redis) so the session can use it.
+# Without a cluster, the control plane still allocates a logical binding
+# (same graceful degrade as docker_session).
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{NAMESPACE}}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{JOB_NAME}}
+  namespace: {{NAMESPACE}}
+  labels:
+    app.kubernetes.io/name: alibi-sandbox
+    app.kubernetes.io/instance: {{JOB_NAME}}
+    alibi.ai/isolation: k8s_job
+spec:
+  restartPolicy: Always
+  containers:
+    - name: postgres
+      image: {{POSTGRES_IMAGE}}
+      env:
+        - name: POSTGRES_USER
+          value: alibi
+        - name: POSTGRES_PASSWORD
+          value: alibi
+        - name: POSTGRES_DB
+          value: alibi_sandbox
+      ports:
+        - containerPort: 5432
+          name: postgres
+      readinessProbe:
+        exec:
+          command: ["pg_isready", "-U", "alibi", "-d", "alibi_sandbox"]
+        initialDelaySeconds: 2
+        periodSeconds: 3
+    - name: redis
+      image: {{REDIS_IMAGE}}
+      args: ["redis-server", "--save", "", "--appendonly", "no"]
+      ports:
+        - containerPort: 6379
+          name: redis
+      readinessProbe:
+        exec:
+          command: ["redis-cli", "ping"]
+        initialDelaySeconds: 1
+        periodSeconds: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{JOB_NAME}}
+  namespace: {{NAMESPACE}}
+  labels:
+    app.kubernetes.io/name: alibi-sandbox
+    app.kubernetes.io/instance: {{JOB_NAME}}
+spec:
+  selector:
+    app.kubernetes.io/instance: {{JOB_NAME}}
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+      nodePort: {{PG_HOST_PORT}}
+    - name: redis
+      port: 6379
+      targetPort: 6379
+      nodePort: {{REDIS_HOST_PORT}}
+  type: NodePort

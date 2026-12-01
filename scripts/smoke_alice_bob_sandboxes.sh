@@ -35,6 +35,16 @@ curl -sf -X POST "$CP/api/projects/demo-coffee/sessions" \
   -H 'content-type: application/json' \
   -d '{"recorder":"erin","isolationMode":"docker_session"}' | tee /tmp/alibi-erin.json | python3 -c "import json,sys; d=json.load(sys.stdin); s=d['sandbox']; print(s['mode'], s.get('docker',{}).get('composeProject'), s.get('docker',{}).get('status'))"
 
+echo "== mode 5 k8s_job (logical if kubectl/cluster absent) =="
+curl -sf -X POST "$CP/api/projects/demo-coffee/sessions" \
+  -H 'content-type: application/json' \
+  -d '{"recorder":"frank","isolationMode":"k8s_job"}' | tee /tmp/alibi-frank.json | python3 -c "import json,sys; d=json.load(sys.stdin); s=d['sandbox']; print(s['mode'], s.get('k8s',{}).get('jobName'), s.get('k8s',{}).get('status'))"
+
+echo "== mode 6 branch_db (local TEMPLATE / empty fallback) =="
+curl -sf -X POST "$CP/api/projects/demo-coffee/sessions" \
+  -H 'content-type: application/json' \
+  -d '{"recorder":"grace","isolationMode":"branch_db"}' | tee /tmp/alibi-grace.json | python3 -c "import json,sys; d=json.load(sys.stdin); s=d['sandbox']; print(s['mode'], s.get('branch',{}).get('provider'), s.get('branch',{}).get('branchId'), s.get('branch',{}).get('status'))"
+
 python3 - << PY
 import json
 alice=json.load(open("/tmp/alibi-alice-session.json"))

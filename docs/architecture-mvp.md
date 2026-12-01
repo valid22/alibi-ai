@@ -15,10 +15,9 @@ Not a Postman clone. Backend capture only. Open source; BYO staging.
 | Capture | Process boundary (SDK in backend); browser only drives the app |
 | Step model | One inbound API = one step; plugins attach via request/trace span |
 | Isolation | Mode flag + sandbox marker; **multi-recorder** = one sandbox session per Record (Alice ≠ Bob) |
-| Isolation modes | **(1)** schema + Redis prefix · **(2)** dedicated DB + Redis DB · **(3)** warm sandbox pool · **(4)** per-session Docker · roadmap **(5)** k8s Job/Pod · **(6)** branch DBs |
+| Isolation modes | **(1)** schema + Redis prefix · **(2)** dedicated DB + Redis DB · **(3)** warm sandbox pool · **(4)** per-session Docker · **(5)** k8s Job/Pod · **(6)** branch DBs |
 | Default mode | **(3) warm pool** — checkout a pre-warmed (1) or (2) sandbox on Record Start |
-| Ship now | Modes **1, 2, 3, and 4** (SDK + control plane must support all four; nothing “optional”) |
-| Later | Modes **5** (k8s) and **6** (branchable Postgres + Redis prefix) |
+| Ship now | Modes **1–6** (default remains warm pool; 5–6 create-on-checkout with logical/local fallback for CI) |
 | Data plane | Explicit versioned **Baseline** snapshots; reset-to-baseline (not shared human staging) |
 | Reset | Prefer restore snapshot into checked-out sandbox; mode 4 spins/recycles per-session containers |
 | Mutations | All state-changing ops (insert/update/delete/truncate/DDL-in-span, Redis SET/DEL/…) |
@@ -128,7 +127,7 @@ Primary visual: **step timeline**, not a metrics dashboard.
 | App coverage | SQLAlchemy plugin; Redis hashes/streams |
 | Policy | Retention, PII scrub, approve roles, env promotion |
 | Resilience | Pool orphan reaper, offline CP queue, CP/pool backoff + idempotent stop/release |
-| Isolation 5–6 | Roadmap (k8s Job/Pod, branchable DBs) |
+| Isolation 5–6 | Shipped: k8s Pod sandboxes + branchable DBs (local TEMPLATE / Neon) |
 
 ## Open for implementation (non-blocking)
 
