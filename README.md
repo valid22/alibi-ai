@@ -58,7 +58,7 @@ app.middleware("http")(alibi.middleware)
 
 Use plugin wrappers (`sql.execute` / `redis.set`, …) inside handlers so mutations and span reads are observed. Env: `ALIBI_MODE`, `ALIBI_CONTROL_PLANE_URL`, `ALIBI_SESSION_ID` / `ALIBI_RUN_ID` / `ALIBI_CASE_ID`, `ALIBI_SANDBOX_HEADER`.
 
-Node Express middleware (`@alibi/sdk-node`) uploads steps / reports verify results the same way; SQL/Redis **Node plugins remain stubs** (Python plugins are the reference).
+Node Express middleware (`@alibi/sdk-node`) + `@alibi/plugin-sql` / `@alibi/plugin-redis` match the Python path (isolation modes 1–4, fail-closed sandbox, redaction, baselines, observability). Express demo: `apps/demo-coffee` (compose profile `node` on :4201).
 
 Details: [docs/sdk-guide.md](./docs/sdk-guide.md) · [docs/developer-quickstart.md](./docs/developer-quickstart.md)
 
@@ -68,12 +68,12 @@ Details: [docs/sdk-guide.md](./docs/sdk-guide.md) · [docs/developer-quickstart.
 apps/
   control-plane/     Case-first UI + API (memory + optional ALIBI_DATA_DIR JSON)
   demo-coffee-py/    FastAPI coffee shop (Postgres + Redis) — primary demo
-  demo-coffee/       Express sample (in-memory; SDK upload wired)
+  demo-coffee/       Express coffee shop (Postgres + Redis) — Node parity
 packages/
   domain/            Shared types
-  plugin-contract/   snapshot · observe · diff · restore
-  plugin-sql/        PostgreSQL plugin stub (Node)
-  plugin-redis/      Redis plugin stub (Node)
+  plugin-contract/   snapshot · observe · diff · restore + sandbox ALS
+  plugin-sql/        PostgreSQL plugin (pg)
+  plugin-redis/      Redis plugin (node-redis; hashes/streams)
   sdk-node/          Express middleware (record/verify → control plane)
 python/
   alibi_sdk/         FastAPI SDK + real SQL/Redis plugins + pytest
@@ -85,11 +85,11 @@ docs/
 
 | Works | Gaps / deferred |
 |-------|-----------------|
-| Python SDK record + verify (observe, upload, baseline restore, diff, report) | Node SQL/Redis real drivers (follow-up) |
-| Python Postgres + Redis plugins (schema / DB+prefix isolation) | Hosted envs, UI/DOM recording |
-| Control plane: sessions, save-case, baselines+snapshot, runs, approve, re-record, verify-live orchestration | Auth / multi-user workspaces |
-| FastAPI demo + `docker compose up` sandbox | Published npm / PyPI |
-| Optional `ALIBI_DATA_DIR` JSON persistence for CP | Richer ignore-rule engine |
+| Python + Node SDK record/verify (observe, upload, baseline restore, diff, report) | Resilience (pool reaper, offline CP queue) |
+| Postgres + Redis plugins both languages (isolation modes 1–4; default warm pool) | Isolation 5–6 (k8s / branch DBs) |
+| Control plane: sessions, save-case, baselines+snapshot, runs, approve, re-record, verify-live | Hosted envs, UI/DOM recording |
+| Auth/tenancy, fail-closed sandbox, observability/redaction, CI immediate+queued | Published npm / PyPI |
+| FastAPI + Express demos + `docker compose up` sandbox | Richer ignore-rule engine |
 
 Locked product decisions: [docs/architecture-mvp.md](./docs/architecture-mvp.md).
 

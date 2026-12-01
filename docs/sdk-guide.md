@@ -10,8 +10,8 @@ Integration guide for the SDK **as shipped** in this repo. Python is the referen
 |---------|------|
 | `alibi-sdk` (Python) | FastAPI middleware + **real** Postgres/Redis plugins |
 | `@alibi/sdk-node` | Express middleware (record/verify → control plane) |
-| `@alibi/plugin-contract` | Plugin interface: `snapshot` · `observe` · `diff` · `restore` |
-| `@alibi/plugin-sql` / `@alibi/plugin-redis` | Node plugin **stubs** (Python plugins are the reference) |
+| `@alibi/plugin-contract` | Plugin interface + sandbox ALS / observation buffer |
+| `@alibi/plugin-sql` / `@alibi/plugin-redis` | Node Postgres (`pg`) + Redis (hashes/streams) plugins |
 | `@alibi/domain` | Shared TypeScript types |
 
 Install: monorepo-local (`pip install -e python/alibi_sdk[plugins]` / `pnpm` workspace). No published npm/PyPI yet.
@@ -42,7 +42,7 @@ Per-request override (when sandbox header present): `x-alibi-mode: record|verify
 | Baselines | Object-store refs under `ALIBI_OBJECT_STORE_DIR`, sha256 checksums, schema fingerprints, `POST …/baselines/rebase` |
 | CI | Default **immediate** verify-live Action; optional **queued** batch (`verify-queued.yml`). Artifacts: junit + SARIF |
 | Observability | Spans/metrics (`alibi.observability.metrics`); secret redaction on step bodies/SQL (`ALIBI_REDACT=1`) |
-| App coverage | SQLAlchemy plugin (`create_sqlalchemy_plugin`); Redis hashes + streams (`hset`/`hgetall`/`xadd`/`xread`) |
+| App coverage | Python: SQLAlchemy plugin; Node: `pg` wrappers. Redis hashes + streams on both (`hset`/`hgetall`/`xadd`/`xread`) |
 | Policy | Retention, PII scrub, approve roles, env promotion (`GET/PUT /projects/:id/policy`) |
 
 ## Environment
@@ -85,17 +85,25 @@ import { alibi } from "@alibi/sdk-node";
 import { createPostgresPlugin } from "@alibi/plugin-sql";
 import { createRedisPlugin } from "@alibi/plugin-redis";
 
-alibi.init({
-  project: "my-service",
-  plugins: [
-    createPostgresPlugin({ connectionString: process.env.DATABASE_URL }),
-    createRedisPlugin({ url: process.env.REDIS_URL }),
-  ],
+const sql = createPostgresPlugin({
+  connectionString: process.env.DATABASE_URL,
+  schema: "alibi_sandbox",
 });
+const redis = createRedisPlugin({
+  url: process.env.REDIS_URL,
+  prefix: "alibi:",
+  db: 1,
+});
+
+alibi.init({ project: "my-service", plugins: [sql, redis] });
 app.use(alibi.middleware());
+
+// In handlers — use wrappers so observe() sees mutations/reads:
+await sql.execute("INSERT INTO orders ...", ...);
+await redis.set(`order:${id}`, {...});
 ```
 
-Middleware uploads steps / reports verify results. Node SQL/Redis plugins still return empty observations until driver wrapping lands (follow-up).
+Reference app: `apps/demo-coffee` (compose profile `node` on :4201).
 
 ## Control plane APIs (SDK-facing)
 
@@ -120,11 +128,13 @@ POST /api/cases/:id/re-record
 |------------|--------|------|
 | Middleware off/record/verify + sandbox gate | Yes | Yes |
 | Control plane step upload / run report | Yes | Yes |
-| SQL observe / snapshot / restore | Yes (asyncpg wrappers) | Stub |
-| Redis observe / snapshot / restore | Yes (redis-py wrappers) | Stub |
+| SQL observe / snapshot / restore | Yes (asyncpg wrappers) | Yes (`pg` wrappers) |
+| Redis observe / snapshot / restore | Yes (redis-py wrappers) | Yes (node-redis; hashes/streams) |
+| Fail-closed + redaction + observability | Yes | Yes |
+| Isolation modes 1–4 (default warm pool) | Yes | Yes |
 | verify-live orchestration | CP API | CP API |
 | Approve / re-record APIs | Yes | Yes (same CP) |
-| Compose sandbox demo | `demo-coffee-py` | Express demo still in-memory |
+| Compose sandbox demo | `demo-coffee-py` | `demo-coffee` (profile `node`) |
 
 ## Isolation modes
 
