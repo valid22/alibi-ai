@@ -1,6 +1,6 @@
 # Developer quickstart
 
-> [Docs index](./README.md) · [SDK guide](./sdk-guide.md) · [Architecture](./architecture-mvp.md)
+> [Docs index](./README.md) · [SDK guide](./sdk-guide.md) · [Use cases](./use-cases.md) · [Architecture](./architecture-mvp.md)
 
 Shortest path: **Docker Compose** (Python demo + Postgres + Redis + control plane).
 
@@ -10,6 +10,8 @@ Shortest path: **Docker Compose** (Python demo + Postgres + Redis + control plan
 - Node 20+ / pnpm 9+, Python 3.10+, Postgres 16, Redis 7
 
 ## Option A — Docker Compose (recommended)
+
+### 1. Clone and start
 
 ```bash
 git clone https://github.com/valid22/alibi-ai.git
@@ -21,28 +23,38 @@ docker compose up --build
 |---------|-----|
 | Control plane | http://127.0.0.1:4100 |
 | Demo coffee (FastAPI) | http://127.0.0.1:4200 |
+| Express demo (optional) | `docker compose --profile node up` → :4201 |
 
-Sandbox isolation:
+Sandbox defaults:
 
 - Postgres DB `alibi_sandbox`, schema `alibi_sandbox`
 - Redis DB index `1`, key prefix `alibi:`
 - Traffic marker header `x-alibi-sandbox: 1`
 
-### Record → verify smoke
+### 2. Record → verify smoke
 
 ```bash
 ./scripts/smoke_record_verify.sh
 ```
 
-What it does:
+Numbered what it does:
 
-1. Seeds menu + captures a baseline (SQL tables + Redis keys) into the control plane
-2. Starts a record session
-3. Drives `/menu` → `/orders` → `/orders/:id/pay` with the sandbox header (SDK uploads steps with real mutations)
-4. Saves a case from the session
-5. Runs `POST /api/projects/demo-coffee/verify-live` (replays steps with `x-alibi-mode: verify`; SDK restores baseline, diffs, reports the run)
+1. Seeds menu + captures a **baseline** (SQL tables + Redis keys) into the control plane.
+2. Starts a **Record** session (warm-pool checkout; Alice demo API key).
+3. Drives `/menu` → `/orders` → `/orders/:id/pay` with sandbox + session headers (SDK uploads steps with real mutations).
+4. **Saves a case** from the session.
+5. Runs `POST /api/projects/demo-coffee/verify-live` (replays with `x-alibi-mode: verify`; SDK restores baseline, diffs, reports the run).
 
-Open http://127.0.0.1:4100 to inspect the new case and run in the UI.
+### 3. Inspect in the UI
+
+Open http://127.0.0.1:4100 — case timeline, run diffs, approve queue.
+
+### Extra smokes
+
+```bash
+./scripts/smoke_alice_bob_sandboxes.sh   # concurrent isolated recorders
+./scripts/smoke_isolation_56.sh          # modes 5–6 (logical/local without cluster/Neon)
+```
 
 ## Option B — Local without Docker
 
@@ -65,11 +77,16 @@ Then run `./scripts/smoke_record_verify.sh`.
 ## Manual curl (record one step)
 
 ```bash
-SESSION=$(curl -s -X POST http://127.0.0.1:4100/api/projects/demo-coffee/sessions -H 'content-type: application/json' -d '{}')
+SESSION=$(curl -s -X POST http://127.0.0.1:4100/api/projects/demo-coffee/sessions \
+  -H 'content-type: application/json' -H 'x-alibi-api-key: alice-key-demo' -d '{}')
 SID=$(echo "$SESSION" | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])")
+SBX=$(echo "$SESSION" | python3 -c "import json,sys; print(json.load(sys.stdin).get('sandboxId') or '')")
 
-curl -si -H 'x-alibi-sandbox: 1' -H "x-alibi-session-id: $SID" http://127.0.0.1:4200/menu
-curl -s "http://127.0.0.1:4100/api/sessions/$SID"
+curl -si -H 'x-alibi-sandbox: 1' -H "x-alibi-session-id: $SID" \
+  ${SBX:+-H "x-alibi-sandbox-id: $SBX"} \
+  http://127.0.0.1:4200/menu
+
+curl -s -H 'x-alibi-api-key: alice-key-demo' "http://127.0.0.1:4100/api/sessions/$SID"
 ```
 
 ## Where data lives
@@ -79,9 +96,11 @@ curl -s "http://127.0.0.1:4100/api/sessions/$SID"
 | Cases / baselines / runs / sessions | Control plane memory; set `ALIBI_DATA_DIR` to persist JSON across restarts |
 | Demo menu / orders / payments | Postgres schema `alibi_sandbox` |
 | Menu cache / order keys / id sequences | Redis DB 1, prefix `alibi:` |
-| Baseline snapshots | Inline JSON on baseline records (`snapshot.postgres` / `snapshot.redis`) |
+| Baseline snapshots | Object-store dir (`ALIBI_OBJECT_STORE_DIR`) + baseline records |
 
 ## Next
 
-- [SDK guide](./sdk-guide.md) for FastAPI / Express integration
-- [Architecture](./architecture-mvp.md) for product rules
+- [Use cases](./use-cases.md) — why mocks alone fail on this demo
+- [SDK guide](./sdk-guide.md) — FastAPI / Express integration
+- [FAQ](./faq.md) — short answers
+- [Architecture](./architecture-mvp.md) — product rules

@@ -1,5 +1,9 @@
 # Isolation modes 5 & 6
 
+> [Docs index](./README.md) · [SDK guide](./sdk-guide.md) · Modes 1–4 summary in the [README](../README.md#sandbox-isolation-modes-16)
+
+Modes **1–6** all ship. Default remains **warm pool (3)**. This page covers create-on-checkout modes **5** and **6** (logical/local fallback when cluster or Neon credentials are absent).
+
 ## Mode 5 — `k8s_job`
 
 Per Record/Verify session the control plane renders `k8s/sandbox/sandbox-job.yaml`

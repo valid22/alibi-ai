@@ -1,14 +1,34 @@
-# Alibi.AI — Competitive Landscape
+# Alibi.AI — Competitive landscape
 
-> [Docs index](./README.md) · [Architecture](./architecture-mvp.md)
+> [Docs index](./README.md) · [Use cases](./use-cases.md) · [FAQ](./faq.md) · [Architecture](./architecture-mvp.md)
 
-Research date: 2026-11-28 (America/Los_Angeles). Positioning only — not a claim that Alibi’s full verify-live loop ships today (see [sdk-guide.md](./sdk-guide.md)).
+Research date: 2026-11-28 (America/Los_Angeles); docs refresh 2026-12-01.  
+Alibi’s verify-live loop, baselines, and approve/re-record path **ship in this repo** (early alpha). This page is positioning, not a feature checklist for every competitor release.
 
 Alibi’s white space is **verify-live mutation contracts** (baseline restore + live store diffs), not mock-replay of dependency I/O.
 
+## Use X when / use Alibi when
+
+No FUD — pick the right tool. Many teams combine them.
+
+| Tool / family | Use **X** when… | Use **Alibi** when… |
+|---------------|-----------------|---------------------|
+| **Pact** / schema / OAS contracts | Consumer–provider **message shape** compatibility is the gate | You also need **SQL/Redis mutation** contracts on the provider |
+| **WireMock / MockServer / Hoverfly** | You must stub **external HTTP** dependencies cheaply | You must prove **your** service’s writes to real sandbox stores |
+| **VCR / Polly / go-vcr** (cassettes) | Outbound HTTP should replay offline and deterministically | Side effects live in **your** DB/Redis, not only in HTTP tapes |
+| **Playwright / Cypress** | UI flows, screenshots, and browser assertions matter | Backend side-effect contracts are the CI gate (browser drive is optional authoring) |
+| **Keploy / Tusk Drift / Speedscale** | You want record → **mock deps** → fast, side-effect-free replay | You want record → **baseline restore → verify-live** on real stores |
+| **Testcontainers** | You need disposable real Postgres/Redis/etc. in unit/integration tests | You also need **recording**, mutation contracts, and approve/re-record UX |
+| **ApprovalTests / Jest snapshots / Insta** | You already control the golden file serialization | You want **automatic span capture** of store mutations per inbound API |
+| **Tracetest / OTel asserts** | You assert on telemetry attributes and async spans | You need before/after **row/key diffs** pinned to baselines |
+| **GoReplay / Diffy** | Traffic mirroring / response shadowing across envs | You need editable side-effect contracts + sandbox isolation productized |
+| **Bitfab** (DB branch + agent traces) | Function/agent traces with whole-DB time travel | API suite step contracts with per-request mutation assertions |
+
+**Alibi’s edge:** live side-effect sandboxes + case/approve flow. Closest record/replay tools optimize for eliminating store side effects on replay; Alibi optimizes for proving they still match.
+
 ## Thesis
 
-SDK in existing backends → record ordered inbound API steps with **before/after SQL & Redis mutations** + selective in-span reads → **baseline snapshots / reset / verify-live** → on fail: **approve / re-record / fix**. Plugin store adapters. Open source. Backend capture only (not browser/UI recording).
+SDK in existing backends → record ordered inbound API steps with **before/after SQL & Redis mutations** + selective in-span reads → **baseline snapshots / reset / verify-live** → on fail: **approve / re-record / fix**. Plugin store adapters. Open source. Backend capture primary (optional browser authoring aid).
 
 **Decisive question for every competitor:** Do they capture DB/Redis **mutations** tied to request spans and **verify-live** against those contracts (with baseline reset), or do they only mock dependency I/O / compare HTTP responses?
 
@@ -18,9 +38,9 @@ SDK in existing backends → record ordered inbound API steps with **before/afte
 |------|----------|---------|
 | **Closest** | [Tusk Drift](https://docs.usetusk.ai/api-tests/overview), [Keploy](https://keploy.io/), [Speedscale / proxymock](https://speedscale.com/) | Same “SDK/proxy record inbound + DB/Redis/HTTP” shape; **replay mocks stores** instead of verify-live mutation contracts + baselines |
 | **Adjacent (stateful)** | [Bitfab](https://docs.bitfab.ai/db-branching), [Tracetest](https://docs.tracetest.io/), [Testcontainers](https://testcontainers.com/) | Real DB involvement or span assertions, but not Alibi’s ordered mutation-contract + approve/re-record loop |
-| **Category foil** | Postman / Insomnia / Hoppscotch, Pact, VCR, GoReplay, Diffy, Hoverfly / WireMock, ApprovalTests, Temporal | Cover request/response, stubs, traffic shadowing, or workflow history — **not** span-tied store mutation contracts |
+| **Category foil** | Postman / Insomnia / Hoppscotch, Pact, VCR, GoReplay, Diffy, Hoverfly / WireMock, Playwright/Cypress, ApprovalTests, Temporal | Cover request/response, stubs, UI E2E, traffic shadowing, or workflow history — **not** span-tied store mutation contracts |
 
-**White space:** living **side-effect contracts** — ordered per-request SQL/Redis mutation + selective-read diffs, pinned to versioned baselines, verified live (not mocked away), with approve / re-record / fix as the resolution UX. Closest tools optimize for **fast, side-effect-free mock replay**; Alibi optimizes for **proving the real store effects still match**.
+**White space:** living **side-effect contracts** — ordered per-request SQL/Redis mutation + selective-read diffs, pinned to versioned baselines, verified live (not mocked away), with approve / re-record / fix as the resolution UX.
 
 ## Closest competitors
 
@@ -82,6 +102,15 @@ SDK in existing backends → record ordered inbound API steps with **before/afte
 | **VCR (Ruby)** | https://github.com/vcr/vcr | Record/replay HTTP to cassettes | Record → deterministic replay | Client-outbound HTTP only | No |
 | **VCR.py / go-vcr / EasyVCR / Polly.js / OkReplay** | e.g. https://github.com/dnaeon/go-vcr | Language ports of the same idea | Same | Same | No |
 
+### Browser E2E
+
+| Name | Link | What | Overlap | Differs | Span-tied DB/Redis mutations? |
+|------|------|------|---------|---------|-------------------------------|
+| **Playwright** | https://playwright.dev/ | Browser automation + assertions | Can drive apps that hit APIs | UI-centric; store contracts DIY | Only if you assert DB yourself |
+| **Cypress** | https://www.cypress.io/ | Browser E2E | Same | Same | Same |
+
+Alibi’s optional browser drive authors UI actions into cases; verify-live still gates on SDK side-effect diffs.
+
 ### Traffic replay & shadow comparison
 
 | Name | Link | What | Overlap | Differs | Span-tied DB/Redis mutations? |
@@ -96,6 +125,7 @@ SDK in existing backends → record ordered inbound API steps with **before/afte
 | Name | Link | What | Overlap | Differs | Span-tied DB/Redis mutations? |
 |------|------|------|---------|---------|-------------------------------|
 | **WireMock** | https://wiremock.org/ | HTTP stub server; record/playback | Record dependencies | Virtualizes **dependencies**, doesn’t contract your service’s DB writes | No |
+| **MockServer** | https://www.mock-server.com/ | Expectation-based HTTP/HTTPS mocks | Same family as WireMock | Same boundary | No |
 | **Hoverfly** | https://docs.hoverfly.io/ | Proxy capture/simulate; Diff mode | Capture + drift detection for mocks | Same boundary: HTTP simulation | No |
 
 ### Containers & ephemeral DBs
@@ -130,7 +160,7 @@ SDK in existing backends → record ordered inbound API steps with **before/afte
 
 | Product | Backend SDK / in-process | Records inbound API | Captures SQL/Redis I/O | **Mutation contract (before/after)** | **Baseline + reset** | **Verify-live** (real stores) | Mock deps on replay | Approve / re-record UX | OSS |
 |---------|--------------------------|---------------------|------------------------|--------------------------------------|----------------------|-------------------------------|---------------------|------------------------|-----|
-| **Alibi (target)** | Yes | Yes | Yes | **Yes** | **Yes** | **Yes (V1)** | Optional later | **Yes** | **Yes** |
+| **Alibi** | Yes | Yes | Yes | **Yes** | **Yes** | **Yes** | Optional later | **Yes** | **Yes** |
 | Tusk Drift | Yes | Yes | Yes (as mocks) | No | No | No (mocked) | Yes | Cloud AI approve/fix | SDK OSS; cloud commercial |
 | Keploy | Proxy/eBPF | Yes | Yes (as mocks) | No | No | No (mocked) | Yes | Re-record / noise | Yes |
 | Speedscale / proxymock | Proxy | Yes | Wire capture | No | Snapshot traffic, not store baseline | Optional live deps | Default mocks | Transforms / re-capture | Proprietary |
@@ -138,6 +168,7 @@ SDK in existing backends → record ordered inbound API steps with **before/afte
 | Tracetest | Via OTel | Trigger | Span attrs | No | No | Against live system | N/A | Edit specs | Core OSS |
 | GoReplay / Diffy | Network | Capture/mirror | No | No | DIY | Against target env | DIY | DIY | GoReplay OSS; Diffy archived |
 | Pact / VCR / WireMock | N/A / client / proxy | Consumer or outbound | No | No | No | N/A | Stubs/cassettes | Re-record | Yes |
+| Playwright / Cypress | No (browser) | Via UI | DIY | DIY | DIY | Against whatever you hit | N/A | DIY | Yes / freemium |
 | Postman et al. | No | Manual | No | No | No | Against whatever you hit | Mocks | Manual | Mixed |
 | Testcontainers | No | No | N/A | DIY | DIY seed/reset | Yes | No | N/A | Yes |
 | ApprovalTests | No | DIY | DIY | DIY snapshot | N/A | DIY | N/A | **Yes** | Yes |
@@ -146,7 +177,7 @@ SDK in existing backends → record ordered inbound API steps with **before/afte
 ## White space
 
 1. **Side-effect contract as the artifact** — ordered **mutations + selective reads** for SQL/Redis keyed to the inbound step/span.
-2. **Verify-live V1** — re-execute against **real** sandbox stores after **baseline restore**, and diff touched rows/keys. Closest products deliberately **eliminate** store side effects on replay.
+2. **Verify-live** — re-execute against **real** sandbox stores after **baseline restore**, and diff touched rows/keys. Closest products deliberately **eliminate** store side effects on replay.
 3. **Baseline as a first-class product object** — versioned SQL+Redis snapshots pinned by case; reset semantics; schema fingerprint.
 4. **Failure resolution UX** — approve · re-record · fix, aimed at cross-team drift on **state**, not only response JSON.
 5. **Open-source SDK + plugins** in the app process, BYO staging — vs K8s operators, eBPF root, or closed enterprise traffic platforms.
@@ -161,7 +192,8 @@ SDK in existing backends → record ordered inbound API steps with **before/afte
 - Bitfab DB branching & replay mocking docs
 - Pact “when to use” (side effects explicitly out of scope)
 - GoReplay / Diffy / Opendiffy
-- WireMock; Hoverfly Diff mode
+- WireMock; MockServer; Hoverfly Diff mode
+- Playwright / Cypress
 - Testcontainers; ApprovalTests / Insta
 - Tracetest & OTel demo materials
 - Temporal replay testing docs

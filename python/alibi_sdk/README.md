@@ -48,4 +48,4 @@ pip install -e "python/alibi_sdk[plugins]"    # asyncpg + redis + sqlalchemy
 pip install -e "python/alibi_sdk[sqlalchemy]" # sqlalchemy only
 ```
 
-Full guide: [docs/sdk-guide.md](../../docs/sdk-guide.md).
+Full guide: [docs/sdk-guide.md](../../docs/sdk-guide.md) · [FAQ](../../docs/faq.md) · [use cases](../../docs/use-cases.md).
