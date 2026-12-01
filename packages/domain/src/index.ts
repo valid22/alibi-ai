@@ -301,7 +301,25 @@ export interface SandboxPoolConfig {
   poolDataPlane: SandboxDataPlane;
   /** Target number of ready sandboxes. */
   poolSize: number;
+  /**
+   * Checked-out sandboxes older than this (ms) are orphans and reaped.
+   * Default: 30 minutes (ALIBI_SANDBOX_ORPHAN_TTL_MS).
+   */
+  orphanTtlMs?: number;
+  /**
+   * How long checkout waits (with backoff) for a ready slot before overflow create.
+   * Default: 0 (immediate overflow). ALIBI_POOL_WAIT_MS.
+   */
+  poolWaitMs?: number;
   updatedAt: IsoTimestamp;
+}
+
+/** Result of one orphan-reaper pass. */
+export interface ReaperResult {
+  scanned: number;
+  reaped: Id[];
+  reasons: Record<Id, string>;
+  at: IsoTimestamp;
 }
 
 export interface RecordSession {

@@ -20,6 +20,18 @@
 export { alibi, type AlibiHandle, type AlibiInitOptions } from "./core.js";
 export { ControlPlaneClient } from "./client.js";
 export {
+  computeBackoffMs,
+  retryWithBackoff,
+  isTransientCpError,
+} from "./backoff.js";
+export {
+  OfflineQueue,
+  getOfflineQueue,
+  offlineQueueEnabled,
+  type FlushResult,
+  type QueuedRequest,
+} from "./offline-queue.js";
+export {
   metrics,
   withSpan,
   recordPoolWait,

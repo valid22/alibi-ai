@@ -89,13 +89,14 @@ docs/
 
 | Works | Gaps / deferred |
 |-------|-----------------|
-| Python + Node SDK record/verify (observe, upload, baseline restore, diff, report) | Resilience (pool reaper, offline CP queue) |
-| Postgres + Redis plugins both languages (isolation modes 1–4; default warm pool) | Isolation 5–6 (k8s / branch DBs) |
-| Kafka / S3 / queue plugins (observe · snapshot · restore; in-memory defaults) | Real broker/AWS adapters beyond factory hooks |
-| Control plane: sessions, save-case, baselines, runs, approve, re-record, verify-live | Published npm / PyPI |
-| Hosted env API + compose template + Hosted UI | Managed cloud provisioner |
-| Browser drive + `/recorder.js` → case steps | Full Playwright verify replay |
-| Auth/tenancy, fail-closed sandbox, observability/redaction, CI immediate+queued | Richer ignore-rule engine |
+| Python + Node SDK record/verify (observe, upload, baseline restore, diff, report) | Isolation 5–6 (k8s / branch DBs) |
+| Postgres + Redis plugins both languages (isolation modes 1–4; default warm pool) | Real broker/AWS adapters beyond factory hooks |
+| Kafka / S3 / queue plugins (observe · snapshot · restore; in-memory defaults) | Managed cloud provisioner |
+| Control plane: sessions, save-case, baselines+snapshot, runs, approve, re-record, verify-live | Published npm / PyPI |
+| Hosted env API + compose template + Hosted UI | Full Playwright verify replay |
+| Browser drive + `/recorder.js` → case steps | Richer ignore-rule engine |
+| Auth/tenancy, fail-closed sandbox, observability/redaction, CI immediate+queued | |
+| Resilience: pool orphan reaper, offline CP queue, CP/pool backoff | |
 | FastAPI + Express demos + `docker compose up` sandbox | |
 
 Locked product decisions: [docs/architecture-mvp.md](./docs/architecture-mvp.md).

@@ -180,4 +180,14 @@ curl -X POST .../projects/demo-coffee/sessions -d '{"recorder":"bob"}'
 
 Drive the target with `x-alibi-sandbox-id: <id>` (SDK binds schema/prefix/DB for plugins).
 
-Pool APIs: `GET/POST /api/projects/:id/sandboxes`, `POST .../sandboxes/warm`, `POST .../sandboxes/pool`.
+Pool APIs: `GET/POST /api/projects/:id/sandboxes`, `POST .../sandboxes/warm`, `POST .../sandboxes/pool`, `POST .../sandboxes/reap` (orphan reaper; also `POST /api/sandboxes/reap`).
+
+### Resilience
+
+| Concern | Behavior | Env / API |
+|---------|----------|-----------|
+| Orphan reaper | Reclaims `checked_out` sandboxes with missing/stopped sessions or past TTL; background interval on CP | `ALIBI_SANDBOX_ORPHAN_TTL_MS`, `ALIBI_SANDBOX_REAP_INTERVAL_MS`, `POST …/sandboxes/reap` |
+| Pool wait/backoff | Optional wait with jitter before overflow-create on warm-pool checkout | `ALIBI_POOL_WAIT_MS`, `poolWaitMs` on session start / pool config |
+| CP retry | SDK retries transient transport/5xx with full-jitter backoff | `ALIBI_CP_MAX_RETRIES`, `ALIBI_CP_BACKOFF_BASE_MS`, `ALIBI_CP_BACKOFF_MAX_MS` |
+| Offline queue | Queueable writes (steps, run results, stop/finish) buffer when CP is down; flush on recovery | `ALIBI_OFFLINE_QUEUE`, `ALIBI_OFFLINE_QUEUE_PATH`, `ALIBI_OFFLINE_QUEUE_MAX` |
+| Idempotent stop/release | Double-stop and double-release are safe | — |
