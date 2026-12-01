@@ -2,6 +2,7 @@ import { Router, type Request as ExpressRequest } from "express";
 import type { AuditAction, IsolationMode } from "@alibi/domain";
 import {
   activateBaseline,
+  appendBrowserStep,
   appendRunStep,
   appendStep,
   approveCaseFromRun,
@@ -12,6 +13,15 @@ import {
   stopSession,
   saveCaseFromSession,
 } from "../store/memory.js";
+import {
+  createHostedEnv,
+  getHostedEnv,
+  listHostedEnvs,
+  loadHostedTemplate,
+  provisionHostedEnv,
+  seedDemoHostedEnv,
+  stopHostedEnv,
+} from "../store/hosted.js";
 import {
   checkoutSandbox,
   configurePool,
@@ -64,6 +74,7 @@ seedSandboxPool("demo-coffee");
 seedAuth();
 ensurePolicy("demo-coffee");
 ensureDemoBaselineObjects("demo-coffee");
+seedDemoHostedEnv("demo-coffee");
 
 export const api = Router();
 
@@ -494,6 +505,8 @@ api.get("/projects/:id/sessions", (req, res) => {
 api.post("/sessions/:id/steps", (req, res) => {
   try {
     const step = appendStep(req.params.id, {
+      source: req.body.source,
+      browser: req.body.browser,
       request: req.body.request,
       response: req.body.response,
       mutations: req.body.mutations ?? [],
@@ -501,6 +514,48 @@ api.post("/sessions/:id/steps", (req, res) => {
       assertions: req.body.assertions ?? [],
       ignoreRules: req.body.ignoreRules ?? [],
     });
+    res.status(201).json(step);
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+  }
+});
+
+/** Capture a browser UI action into the live record session. */
+api.post("/sessions/:id/browser-steps", (req, res) => {
+  try {
+    const session = db.sessions.get(req.params.id);
+    if (!session) {
+      res.status(404).json({ error: "session not found" });
+      return;
+    }
+    const actor = (req as AuthedRequest).alibiActor;
+    if (!canViewSession(session, actor ?? null)) {
+      res.status(403).json({ error: "only the recorder can append browser steps" });
+      return;
+    }
+    const type = String(req.body?.type || "").trim();
+    if (!type) {
+      res.status(400).json({ error: "type required" });
+      return;
+    }
+    const step = appendBrowserStep(req.params.id, {
+      type: type as Parameters<typeof appendBrowserStep>[1]["type"],
+      url: req.body?.url,
+      selector: req.body?.selector,
+      value: req.body?.value,
+      label: req.body?.label,
+      timestamp: req.body?.timestamp,
+    });
+    if (actor) {
+      appendAudit({
+        actor,
+        projectId: session.projectId,
+        action: "browser_step",
+        targetType: "session",
+        targetId: session.id,
+        detail: { stepId: step.id, type },
+      });
+    }
     res.status(201).json(step);
   } catch (err) {
     res.status(400).json({ error: (err as Error).message });
@@ -951,3 +1006,94 @@ api.get("/ci/jobs/:id/sarif", (req, res) => {
     .filter(Boolean) as NonNullable<ReturnType<typeof db.runs.get>>[];
   res.json(toSarif(job, runs));
 });
+
+/* ─── Hosted environments ─── */
+
+api.get("/hosted/template", (_req, res) => {
+  res.json(loadHostedTemplate() ?? { version: 1, provider: "compose", name: "default" });
+});
+
+api.get("/projects/:id/hosted-envs", (req, res) => {
+  if (!db.projects.get(req.params.id)) {
+    res.status(404).json({ error: "project not found" });
+    return;
+  }
+  res.json(listHostedEnvs(req.params.id));
+});
+
+api.post("/projects/:id/hosted-envs", (req, res) => {
+  try {
+    const env = createHostedEnv({
+      projectId: req.params.id,
+      name: String(req.body?.name ?? ""),
+      provider: req.body?.provider,
+      region: req.body?.region,
+      isolationMode: req.body?.isolationMode,
+      config: req.body?.config,
+      endpoints: req.body?.endpoints,
+    });
+    const actor = (req as AuthedRequest).alibiActor;
+    if (actor) {
+      appendAudit({
+        actor,
+        projectId: req.params.id,
+        action: "hosted_create",
+        targetType: "hosted_env",
+        targetId: env.id,
+        detail: { name: env.name, provider: env.provider },
+      });
+    }
+    res.status(201).json(env);
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+  }
+});
+
+api.get("/hosted-envs/:id", (req, res) => {
+  const env = getHostedEnv(req.params.id);
+  if (!env) {
+    res.status(404).json({ error: "hosted environment not found" });
+    return;
+  }
+  res.json(env);
+});
+
+api.post("/hosted-envs/:id/provision", (req, res) => {
+  try {
+    const env = provisionHostedEnv(req.params.id);
+    const actor = (req as AuthedRequest).alibiActor;
+    if (actor) {
+      appendAudit({
+        actor,
+        projectId: env.projectId,
+        action: "hosted_provision",
+        targetType: "hosted_env",
+        targetId: env.id,
+        detail: { status: env.status },
+      });
+    }
+    res.json(env);
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+  }
+});
+
+api.post("/hosted-envs/:id/stop", (req, res) => {
+  try {
+    const env = stopHostedEnv(req.params.id);
+    const actor = (req as AuthedRequest).alibiActor;
+    if (actor) {
+      appendAudit({
+        actor,
+        projectId: env.projectId,
+        action: "hosted_stop",
+        targetType: "hosted_env",
+        targetId: env.id,
+      });
+    }
+    res.json(env);
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+  }
+});
+

@@ -16,6 +16,8 @@ import type {
   CiVerifyJob,
   Project,
   ProjectPolicy,
+  BrowserAction,
+  HostedEnvironment,
   RecordSession,
   Run,
   Sandbox,
@@ -55,6 +57,7 @@ export const db = {
   policies: new Map<string, ProjectPolicy>(),
   ciJobs: new Map<string, CiVerifyJob>(),
   migrateHooks: new Map<string, BaselineMigrateHook[]>(),
+  hostedEnvs: new Map<string, HostedEnvironment>(),
 };
 
 const dataDir = process.env.ALIBI_DATA_DIR;
@@ -83,6 +86,7 @@ export function persist(): void {
     policies: [...db.policies.entries()],
     ciJobs: [...db.ciJobs.entries()],
     migrateHooks: [...db.migrateHooks.entries()],
+    hostedEnvs: [...db.hostedEnvs.entries()],
   };
   fs.writeFileSync(file, JSON.stringify(payload, null, 2));
 }
@@ -106,6 +110,7 @@ export function loadPersisted(): boolean {
       policies?: [string, ProjectPolicy][];
       ciJobs?: [string, CiVerifyJob][];
       migrateHooks?: [string, BaselineMigrateHook[]][];
+      hostedEnvs?: [string, HostedEnvironment][];
     };
     db.projects = new Map(raw.projects);
     db.suites = new Map(raw.suites);
@@ -121,6 +126,7 @@ export function loadPersisted(): boolean {
     db.policies = new Map(raw.policies ?? []);
     db.ciJobs = new Map(raw.ciJobs ?? []);
     db.migrateHooks = new Map(raw.migrateHooks ?? []);
+    db.hostedEnvs = new Map(raw.hostedEnvs ?? []);
     return true;
   } catch {
     return false;
@@ -494,12 +500,52 @@ export function appendStep(sessionId: string, step: Omit<Step, "id" | "order">):
   }
   const full: Step = {
     ...step,
+    source: step.source ?? (step.browser ? "browser" : "api"),
     id: randomUUID(),
     order: session.steps.length + 1,
   };
   session.steps.push(full);
   persist();
   return full;
+}
+
+/**
+ * Capture a browser UI action into the live record session as a case step.
+ * Synthesizes a request envelope so the timeline/diff UI stays uniform.
+ */
+export function appendBrowserStep(
+  sessionId: string,
+  action: Omit<BrowserAction, "timestamp"> & { timestamp?: string },
+): Step {
+  const browser: BrowserAction = {
+    type: action.type,
+    url: action.url,
+    selector: action.selector,
+    value: action.value,
+    label: action.label,
+    timestamp: action.timestamp ?? now(),
+  };
+  const pathHint =
+    action.type === "navigate" && action.url
+      ? action.url
+      : action.selector
+        ? `${action.type}:${action.selector}`
+        : action.type;
+  return appendStep(sessionId, {
+    source: "browser",
+    browser,
+    request: {
+      method: "BROWSER",
+      path: pathHint,
+      headers: { "x-alibi-source": "browser" },
+      body: browser,
+    },
+    response: { status: 204, body: { recorded: true } },
+    mutations: [],
+    reads: [],
+    assertions: [],
+    ignoreRules: [],
+  });
 }
 
 /** Idempotent stop — already-stopped sessions return as-is. */

@@ -8,11 +8,17 @@ from .observability import metrics
 from .offline_queue import OfflineQueue, FlushResult, get_offline_queue
 from .plugin import Plugin, SnapshotHandle, empty_observe
 from .plugins import (
+    KafkaPlugin,
     PostgresPlugin,
+    QueuePlugin,
     RedisPlugin,
+    S3Plugin,
     SQLAlchemyPlugin,
+    create_kafka_plugin,
     create_postgres_plugin,
+    create_queue_plugin,
     create_redis_plugin,
+    create_s3_plugin,
     create_sqlalchemy_plugin,
 )
 from .redaction import redact_sql, redact_value
@@ -31,10 +37,13 @@ __all__ = [
     "AlibiOptions",
     "ControlPlaneClient",
     "FlushResult",
+    "KafkaPlugin",
     "OfflineQueue",
     "Plugin",
     "PostgresPlugin",
+    "QueuePlugin",
     "RedisPlugin",
+    "S3Plugin",
     "SQLAlchemyPlugin",
     "SandboxBinding",
     "SandboxSafetyError",
@@ -42,8 +51,11 @@ __all__ = [
     "SpanContext",
     "alibi",
     "compute_backoff_ms",
+    "create_kafka_plugin",
     "create_postgres_plugin",
+    "create_queue_plugin",
     "create_redis_plugin",
+    "create_s3_plugin",
     "create_sqlalchemy_plugin",
     "empty_observe",
     "get_buffer",
