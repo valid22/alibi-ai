@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "provider": "compose",
+  "name": "alibi-local-hosted",
+  "region": "local",
+  "isolationMode": "warm_pool",
+  "composeFile": "docker-compose.yml",
+  "services": {
+    "app": {
+      "image": "alibi/demo-coffee-py:local",
+      "port": 4200
+    },
+    "postgres": {
+      "image": "postgres:16",
+      "database": "alibi_sandbox"
+    },
+    "redis": {
+      "image": "redis:7",
+      "db": 1
+    },
+    "kafka": {
+      "image": "bitnami/kafka:latest"
+    },
+    "minio": {
+      "image": "minio/minio:latest",
+      "bucket": "alibi"
+    }
+  },
+  "env": {
+    "ALIBI_MODE": "record",
+    "ALIBI_SQL_SCHEMA": "alibi_sandbox",
+    "ALIBI_REDIS_PREFIX": "alibi:",
+    "ALIBI_KAFKA_PREFIX": "alibi.",
+    "ALIBI_S3_PREFIX": "alibi/",
+    "ALIBI_QUEUE_PREFIX": "alibi:"
+  }
+}

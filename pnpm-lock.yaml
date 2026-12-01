@@ -80,6 +80,32 @@ importers:
         specifier: ^5.7.2
         version: 5.9.3
 
+  packages/plugin-kafka:
+    dependencies:
+      '@alibi/plugin-contract':
+        specifier: workspace:*
+        version: link:../plugin-contract
+    devDependencies:
+      tsx:
+        specifier: ^4.19.2
+        version: 4.23.15
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+
+  packages/plugin-queue:
+    dependencies:
+      '@alibi/plugin-contract':
+        specifier: workspace:*
+        version: link:../plugin-contract
+    devDependencies:
+      tsx:
+        specifier: ^4.19.2
+        version: 4.23.15
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+
   packages/plugin-redis:
     dependencies:
       '@alibi/plugin-contract':
@@ -88,6 +114,19 @@ importers:
       redis:
         specifier: ^4.7.0
         version: 4.7.1
+    devDependencies:
+      tsx:
+        specifier: ^4.19.2
+        version: 4.23.15
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+
+  packages/plugin-s3:
+    dependencies:
+      '@alibi/plugin-contract':
+        specifier: workspace:*
+        version: link:../plugin-contract
     devDependencies:
       tsx:
         specifier: ^4.19.2

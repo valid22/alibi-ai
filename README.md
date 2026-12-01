@@ -74,10 +74,14 @@ packages/
   plugin-contract/   snapshot · observe · diff · restore + sandbox ALS
   plugin-sql/        PostgreSQL plugin (pg)
   plugin-redis/      Redis plugin (node-redis; hashes/streams)
+  plugin-kafka/      Kafka plugin (in-memory + prefix isolation)
+  plugin-s3/         S3/object plugin (in-memory + prefix isolation)
+  plugin-queue/      Generic queue plugin (FIFO observe/snapshot/restore)
   sdk-node/          Express middleware (record/verify → control plane)
 python/
-  alibi_sdk/         FastAPI SDK + real SQL/Redis plugins + pytest
+  alibi_sdk/         FastAPI SDK + SQL/Redis/Kafka/S3/queue plugins + pytest
 docker-compose.yml   demo + Postgres + Redis + control plane
+docker/hosted.example.json   Hosted-env template
 docs/
 ```
 
@@ -87,9 +91,12 @@ docs/
 |-------|-----------------|
 | Python + Node SDK record/verify (observe, upload, baseline restore, diff, report) | Resilience (pool reaper, offline CP queue) |
 | Postgres + Redis plugins both languages (isolation modes 1–4; default warm pool) | Isolation 5–6 (k8s / branch DBs) |
-| Control plane: sessions, save-case, baselines+snapshot, runs, approve, re-record, verify-live | Hosted envs, UI/DOM recording |
-| Auth/tenancy, fail-closed sandbox, observability/redaction, CI immediate+queued | Published npm / PyPI |
-| FastAPI + Express demos + `docker compose up` sandbox | Richer ignore-rule engine |
+| Kafka / S3 / queue plugins (observe · snapshot · restore; in-memory defaults) | Real broker/AWS adapters beyond factory hooks |
+| Control plane: sessions, save-case, baselines, runs, approve, re-record, verify-live | Published npm / PyPI |
+| Hosted env API + compose template + Hosted UI | Managed cloud provisioner |
+| Browser drive + `/recorder.js` → case steps | Full Playwright verify replay |
+| Auth/tenancy, fail-closed sandbox, observability/redaction, CI immediate+queued | Richer ignore-rule engine |
+| FastAPI + Express demos + `docker compose up` sandbox | |
 
 Locked product decisions: [docs/architecture-mvp.md](./docs/architecture-mvp.md).
 
@@ -99,6 +106,8 @@ Locked product decisions: [docs/architecture-mvp.md](./docs/architecture-mvp.md)
 |-----|----------|
 | [Developer quickstart](./docs/developer-quickstart.md) | Compose + record → verify |
 | [SDK guide](./docs/sdk-guide.md) | Integration + honesty matrix |
+| [Hosted environments](./docs/hosted-environments.md) | Optional compose/managed staging |
+| [Browser recording](./docs/browser-recording.md) | UI actions → case steps |
 | [Architecture & MVP](./docs/architecture-mvp.md) | Domain model, scope |
 | [Competitive landscape](./docs/competitive-landscape.md) | Verify-live vs mock-replay |
 

@@ -40,6 +40,7 @@
     { id: "cases", href: "/", label: "Cases" },
     { id: "record", href: "/record", label: "Record" },
     { id: "baseline", href: "/baseline", label: "Baseline" },
+    { id: "hosted", href: "/hosted", label: "Hosted" },
     { id: "runs", href: "/runs", label: "Runs" },
   ];
 
@@ -678,6 +679,7 @@
     const parts = location.pathname.split("/").filter(Boolean);
     const q = qs();
     if (parts[0] === "baseline") return { name: "baseline" };
+    if (parts[0] === "hosted") return { name: "hosted" };
     if (parts[0] === "record") {
       return {
         name: "record",
@@ -703,6 +705,7 @@
         const isActive =
           ((active === "cases" || active === "case") && r.id === "cases") ||
           (active === "baseline" && r.id === "baseline") ||
+          (active === "hosted" && r.id === "hosted") ||
           (active === "record" && r.id === "record") ||
           (active === "runs" && r.id === "runs");
         return `<a href="${r.href}" data-link class="${isActive ? "active" : ""}">${r.label}</a>`;
@@ -869,9 +872,11 @@
               <span class="step-method">${esc(s.request.method)}</span>
               <span class="step-path">${esc(s.request.path)}</span>
               ${status != null ? `<span class="status-badge">${esc(status)}</span>` : ""}
+              ${s.source === "browser" || s.browser ? `<span class="tag">browser</span>` : ""}
             </span>
             <span class="step-meta">
               #${s.order}
+              ${s.browser ? `· ${esc(s.browser.type)} ` : ""}
               · ${(s.mutations || []).length} mut
               · ${(s.reads || []).length} read
               · <span class="state-chip state-pending">${sum.pending} pending</span>
@@ -889,13 +894,18 @@
 
           <section class="inspect-block">
             <div class="inspect-head">
-              <h4>1 · API call</h4>
+              <h4>1 · ${s.source === "browser" || s.browser ? "Browser action" : "API call"}</h4>
             </div>
             <div class="api-summary">
               <dl class="kv dense">
                 <dt>Method</dt><dd>${esc(s.request.method)}</dd>
                 <dt>Path</dt><dd class="mono">${esc(s.request.path)}</dd>
                 <dt>Status</dt><dd>${status != null ? esc(status) : "—"}</dd>
+                ${
+                  s.browser
+                    ? `<dt>Browser</dt><dd class="mono">${esc(s.browser.type)}${s.browser.selector ? " · " + esc(s.browser.selector) : ""}${s.browser.url ? " · " + esc(s.browser.url) : ""}</dd>`
+                    : ""
+                }
               </dl>
               <h5>Headers</h5>
               ${headersTable(s.request.headers)}
@@ -1448,13 +1458,36 @@
             <button class="btn btn-ghost" id="stop" type="button" disabled>Stop</button>
           </div>
           <button class="btn btn-ghost" type="button" disabled style="margin-top:0.55rem;width:100%">Save as case</button>
+          <div class="browser-drive panel-inset" id="browser-drive">
+            <div class="label">Browser drive</div>
+            <p class="stub-note" style="margin-top:0">Capture UI actions into this session (alongside API steps).</p>
+            <label class="field">
+              <span class="label">App URL</span>
+              <input id="browser-url" type="url" placeholder="http://127.0.0.1:4200/" value="http://127.0.0.1:4200/" />
+            </label>
+            <label class="field">
+              <span class="label">Selector / value</span>
+              <input id="browser-selector" type="text" placeholder="#pay or CSS selector" />
+            </label>
+            <label class="field">
+              <span class="label">Fill value</span>
+              <input id="browser-value" type="text" placeholder="optional" />
+            </label>
+            <div class="btn-row wrap">
+              <button class="btn btn-ghost btn-sm" type="button" data-browser-action="navigate">Navigate</button>
+              <button class="btn btn-ghost btn-sm" type="button" data-browser-action="click">Click</button>
+              <button class="btn btn-ghost btn-sm" type="button" data-browser-action="fill">Fill</button>
+              <button class="btn btn-ghost btn-sm" type="button" data-browser-action="submit">Submit</button>
+            </div>
+            <p class="stub-note" id="browser-recorder-hint">Start a session to enable capture. Or load <code>/recorder.js</code> on the app.</p>
+          </div>
           <p class="stub-note">${targetCase ? `<a data-link href="/cases/${esc(targetCase.id)}">Back to case</a>` : `<a data-link href="/">Browse cases</a>`}</p>
         </aside>
         <div class="record-hero">
           <div class="record-hero-head">
             <div>
               <h1>Recording timeline</h1>
-              <p>Captured steps use the same table + diff inspection as cases.</p>
+              <p>API + browser steps share table + diff inspection.</p>
             </div>
           </div>
           <div id="timeline" class="timeline"></div>
@@ -1467,6 +1500,132 @@
       };
     }
     bindRecordControls();
+    bindBrowserDrive();
+  }
+
+  function bindBrowserDrive() {
+    const root = document.getElementById("browser-drive");
+    if (!root) return;
+    root.onclick = async (e) => {
+      const btn = e.target.closest("[data-browser-action]");
+      if (!btn) return;
+      if (!recordState.sessionId) {
+        const hint = document.getElementById("browser-recorder-hint");
+        if (hint) hint.textContent = "Start a record session first.";
+        return;
+      }
+      const type = btn.getAttribute("data-browser-action");
+      const url = document.getElementById("browser-url")?.value?.trim();
+      const selector = document.getElementById("browser-selector")?.value?.trim();
+      const value = document.getElementById("browser-value")?.value;
+      await api(`/sessions/${recordState.sessionId}/browser-steps`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          type,
+          url: url || undefined,
+          selector: selector || undefined,
+          value: value || undefined,
+          timestamp: new Date().toISOString(),
+        }),
+      });
+      const data = await api("/sessions/" + recordState.sessionId);
+      recordState.lastSteps = data.steps || [];
+      const timeline = document.getElementById("timeline");
+      const statusEl = document.getElementById("rec-status");
+      if (timeline) {
+        timeline.innerHTML = timelineHtml(data.status, recordState.lastSteps, "record", {
+          openFirst: true,
+          caseId: recordState.caseId || "session",
+        });
+        bindDiffTabs(timeline);
+      }
+      if (statusEl && data.status === "recording") {
+        /* keep chip */
+      }
+      const hint = document.getElementById("browser-recorder-hint");
+      if (hint) {
+        hint.innerHTML = `Captured <code>${esc(type)}</code>. Session script: <code>&lt;script src="/recorder.js" data-alibi-session="${esc(recordState.sessionId)}"&gt;</code>`;
+      }
+    };
+  }
+
+  async function renderHosted() {
+    const [project, envs, template] = await Promise.all([
+      api(`/projects/${PROJECT_ID}`),
+      api(`/projects/${PROJECT_ID}/hosted-envs`),
+      api("/hosted/template"),
+    ]);
+    setChrome("hosted", [
+      { label: project.name, href: "/" },
+      { label: "Hosted envs" },
+    ]);
+    const rows = (envs || [])
+      .map(
+        (e) => `<tr>
+          <td><strong>${esc(e.name)}</strong><div class="meta mono">${esc(e.id.slice(0, 8))}</div></td>
+          <td><span class="tag">${esc(e.provider)}</span></td>
+          <td><span class="status-badge">${esc(e.status)}</span></td>
+          <td class="mono">${esc(e.endpoints?.app || "—")}</td>
+          <td>
+            <div class="btn-row wrap">
+              <button type="button" class="btn btn-ghost btn-sm" data-hosted-provision="${esc(e.id)}">Provision</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-hosted-stop="${esc(e.id)}">Stop</button>
+            </div>
+          </td>
+        </tr>`,
+      )
+      .join("");
+    appEl.innerHTML = `
+      <section class="view">
+        <div class="journey-banner">
+          <div>
+            <strong>Hosted environments</strong>
+            <p>Optional managed/compose staging. BYO staging still works — this registers named endpoints for the project.</p>
+          </div>
+          <div class="btn-row" style="margin:0">
+            <button class="btn btn-primary" type="button" id="hosted-create">Create env</button>
+          </div>
+        </div>
+        <div class="panel">
+          <h3>Environments</h3>
+          ${
+            rows
+              ? `<table class="data-table"><thead><tr><th>Name</th><th>Provider</th><th>Status</th><th>App</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
+              : `<p class="detail-empty">No hosted envs yet.</p>`
+          }
+        </div>
+        <div class="panel">
+          <h3>Template</h3>
+          <pre class="code-block">${esc(JSON.stringify(template, null, 2))}</pre>
+          <p class="stub-note">Config: <code>docker/hosted.example.json</code> · <code>ALIBI_HOSTED_TEMPLATE</code></p>
+        </div>
+      </section>`;
+    document.getElementById("hosted-create").onclick = async () => {
+      const name = prompt("Hosted env name", `sandbox-${Date.now().toString(36).slice(-4)}`);
+      if (!name) return;
+      await api(`/projects/${PROJECT_ID}/hosted-envs`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name, provider: "compose" }),
+      });
+      await renderHosted();
+    };
+    appEl.onclick = async (e) => {
+      const provision = e.target.closest("[data-hosted-provision]");
+      const stop = e.target.closest("[data-hosted-stop]");
+      if (provision) {
+        await api(`/hosted-envs/${provision.getAttribute("data-hosted-provision")}/provision`, {
+          method: "POST",
+        });
+        await renderHosted();
+      } else if (stop) {
+        await api(`/hosted-envs/${stop.getAttribute("data-hosted-stop")}/stop`, {
+          method: "POST",
+        });
+        await renderHosted();
+      }
+    };
   }
 
   async function renderRuns(route) {
@@ -1596,6 +1755,7 @@
     diffPayloads.clear();
     try {
       if (route.name === "baseline") await renderBaseline();
+      else if (route.name === "hosted") await renderHosted();
       else if (route.name === "record") await renderRecord(route);
       else if (route.name === "case") await renderCase(route.caseId);
       else if (route.name === "runs") await renderRuns(route);
