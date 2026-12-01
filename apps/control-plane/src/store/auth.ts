@@ -25,16 +25,16 @@ export function hashSecret(secret: string): string {
 export function seedAuth(): void {
   if (db.actors.size > 0) return;
 
-  const alice: Actor = {
-    id: "actor-alice",
+  const junnu: Actor = {
+    id: "actor-junnu",
     workspaceId: "default",
-    displayName: "Alice",
+    displayName: "Junnu",
     roles: ["admin", "recorder", "approver", "viewer"],
   };
-  const bob: Actor = {
-    id: "actor-bob",
+  const laddu: Actor = {
+    id: "actor-laddu",
     workspaceId: "default",
-    displayName: "Bob",
+    displayName: "Laddu",
     roles: ["recorder", "approver", "viewer"],
   };
   const viewer: Actor = {
@@ -43,15 +43,15 @@ export function seedAuth(): void {
     displayName: "Viewer",
     roles: ["viewer"],
   };
-  db.actors.set(alice.id, alice);
-  db.actors.set(bob.id, bob);
+  db.actors.set(junnu.id, junnu);
+  db.actors.set(laddu.id, laddu);
   db.actors.set(viewer.id, viewer);
 
   // Demo keys — secrets shown once in seed; hashes stored.
-  // alice-key-demo / bob-key-demo / viewer-key-demo
+  // junnu-key-demo / laddu-key-demo / viewer-key-demo
   for (const [actorId, secret, label] of [
-    ["actor-alice", "alice-key-demo", "Alice demo key"],
-    ["actor-bob", "bob-key-demo", "Bob demo key"],
+    ["actor-junnu", "junnu-key-demo", "Junnu demo key"],
+    ["actor-laddu", "laddu-key-demo", "Laddu demo key"],
     ["actor-viewer", "viewer-key-demo", "Viewer demo key"],
   ] as const) {
     const key: ApiKey = {
@@ -113,7 +113,7 @@ export function actorFromRequest(headers: {
     resolveApiKey(headers.authorization);
   if (fromKey) return fromKey;
 
-  // Dev convenience: X-Alibi-Actor: alice|bob|viewer (or actor id)
+  // Dev convenience: X-Alibi-Actor: junnu|laddu|viewer (or actor id)
   const hint = headers["x-alibi-actor"]?.trim();
   if (!hint) return null;
   const byId = db.actors.get(hint);

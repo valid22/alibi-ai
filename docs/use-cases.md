@@ -41,11 +41,11 @@ Checkout is rarely one table. In the demo:
 
 A mock that stubs Redis “always return paid” hides races where Pay never wrote the key. Alibi fails that case because verify-live re-executes against a restored sandbox and compares touched keys/rows.
 
-### Concurrent recorders (Alice and Bob)
+### Concurrent recorders (Junnu and Laddu)
 
-Isolation modes give each Record session its own sandbox (`sandboxId`). Alice’s latte order does not collide with Bob’s espresso session. After **save case**, cases are **project-shared**; live sessions stay private to the recorder.
+Isolation modes give each Record session its own sandbox (`sandboxId`). Junnu’s latte order does not collide with Laddu’s espresso session. After **save case**, cases are **project-shared**; live sessions stay private to the recorder.
 
-Try: `./scripts/smoke_alice_bob_sandboxes.sh`.
+Try: `./scripts/smoke_junnu_laddu_sandboxes.sh`.
 
 ### Failure resolution UX
 

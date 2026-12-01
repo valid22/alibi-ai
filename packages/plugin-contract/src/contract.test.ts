@@ -23,12 +23,12 @@ describe("plugin-contract", () => {
       dataPlane: "schema_prefix",
       sql: { schema: "alibi_s1", connectionString: "postgres://x" },
       redis: { prefix: "alibi:s1:", db: 1, url: "redis://x/1" },
-      recorder: "alice",
+      recorder: "junnu",
     });
     assert.equal(b.id, "sb-1");
     assert.equal(b.sqlSchema, "alibi_s1");
     assert.equal(b.redisPrefix, "alibi:s1:");
-    assert.equal(b.recorder, "alice");
+    assert.equal(b.recorder, "junnu");
   });
 
   it("sandboxBindingFromApi maps k8s_job and branch_db", () => {

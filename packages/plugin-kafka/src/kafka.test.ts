@@ -44,12 +44,12 @@ describe("plugin-kafka", () => {
         mode: "schema_prefix",
         dataPlane: "schema_prefix",
         sqlSchema: "alibi_b",
-        redisPrefix: "alibi:bob:",
+        redisPrefix: "alibi:laddu:",
         redisDb: 3,
-        extras: { kafkaPrefix: "alibi.bob." },
+        extras: { kafkaPrefix: "alibi.laddu." },
       },
       async () => {
-        assert.equal(plugin.activePrefix(), "alibi.bob.");
+        assert.equal(plugin.activePrefix(), "alibi.laddu.");
         await plugin.produce("events", { ok: true });
         const handle = await plugin.snapshot({
           spanId: "s",

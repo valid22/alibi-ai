@@ -61,7 +61,7 @@ describe("isolation modes 5–6", () => {
   it("checkout + release tears down ephemeral modes", () => {
     const { session, sandbox } = startSessionWithSandbox(PROJECT, {
       isolationMode: "k8s_job",
-      recorder: "frank",
+      recorder: "laddu-k8s",
     });
     assert.equal(session.isolationMode, "k8s_job");
     assert.equal(session.sandboxId, sandbox.id);
@@ -74,7 +74,7 @@ describe("isolation modes 5–6", () => {
     const br = checkoutSandbox(PROJECT, {
       isolationMode: "branch_db",
       sessionId: "sess-br",
-      recorder: "grace",
+      recorder: "junnu-branch",
     });
     assert.equal(br.mode, "branch_db");
     releaseSandbox(br.id);

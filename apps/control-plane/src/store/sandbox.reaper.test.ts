@@ -55,7 +55,7 @@ describe("reapOrphans", () => {
     const sb = checkoutSandbox("demo-coffee", {
       isolationMode: "warm_pool",
       sessionId,
-      recorder: "alice",
+      recorder: "junnu",
     });
     assert.equal(sb.status, "checked_out");
 
@@ -89,7 +89,7 @@ describe("reapOrphans", () => {
     const sb = checkoutSandbox("demo-coffee", {
       isolationMode: "warm_pool",
       sessionId,
-      recorder: "bob",
+      recorder: "laddu",
     });
     const stuck = db.sandboxes.get(sb.id)!;
     stuck.checkedOutAt = new Date(Date.now() - 5_000).toISOString();

@@ -595,7 +595,7 @@ export function saveCaseFromSession(
     ? db.baselines.get(project.activeBaselineId)
     : undefined;
 
-  // Saved cases are shared project-wide (Bob sees Alice's after save).
+  // Saved cases are shared project-wide (Laddu sees Junnu's after save).
   const c: Case = {
     id: randomUUID(),
     suiteId,

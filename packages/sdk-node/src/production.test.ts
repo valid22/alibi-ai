@@ -33,14 +33,14 @@ afterEach(() => {
 describe("redaction", () => {
   it("redacts secret keys in nested payloads", () => {
     const out = redactValue({
-      user: "alice",
+      user: "junnu",
       password: "hunter2",
       nested: { api_key: "sk-live", ok: 1 },
     }) as Record<string, unknown>;
     assert.equal(out.password, "[REDACTED]");
     assert.equal((out.nested as Record<string, unknown>).api_key, "[REDACTED]");
     assert.equal((out.nested as Record<string, unknown>).ok, 1);
-    assert.equal(out.user, "alice");
+    assert.equal(out.user, "junnu");
   });
 
   it("redacts sql literals", () => {
@@ -210,7 +210,7 @@ describe("middleware record/verify", () => {
       const res = await request(app)
         .post("/login")
         .set("x-alibi-sandbox", "1")
-        .send({ user: "alice", password: "hunter2" });
+        .send({ user: "junnu", password: "hunter2" });
       assert.equal(res.status, 200);
 
       // Allow finish hook to flush
@@ -218,7 +218,7 @@ describe("middleware record/verify", () => {
       assert.equal(uploads.length, 1);
       const body = uploads[0]!.request as { body: Record<string, unknown> };
       assert.equal(body.body.password, "[REDACTED]");
-      assert.equal(body.body.user, "alice");
+      assert.equal(body.body.user, "junnu");
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -314,15 +314,15 @@ describe("middleware record/verify", () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url.endsWith("/sandboxes/sb-alice")) {
+      if (url.endsWith("/sandboxes/sb-junnu")) {
         return json({
-          id: "sb-alice",
+          id: "sb-junnu",
           projectId: "demo",
           mode: "schema_prefix",
           dataPlane: "schema_prefix",
-          sql: { schema: "alibi_alice" },
-          redis: { prefix: "alibi:alice:", db: 1 },
-          recorder: "alice",
+          sql: { schema: "alibi_junnu" },
+          redis: { prefix: "alibi:junnu:", db: 1 },
+          recorder: "junnu",
         });
       }
       if (url.includes("/sessions/sess/steps")) {
@@ -349,11 +349,11 @@ describe("middleware record/verify", () => {
       const res = await request(app)
         .get("/who")
         .set("x-alibi-sandbox", "1")
-        .set("x-alibi-sandbox-id", "sb-alice");
+        .set("x-alibi-sandbox-id", "sb-junnu");
       assert.equal(res.status, 200);
-      assert.equal(res.headers["x-alibi-sandbox-id"], "sb-alice");
-      assert.equal(res.body.id, "sb-alice");
-      assert.equal(seenSchema, "alibi_alice");
+      assert.equal(res.headers["x-alibi-sandbox-id"], "sb-junnu");
+      assert.equal(res.body.id, "sb-junnu");
+      assert.equal(seenSchema, "alibi_junnu");
     } finally {
       globalThis.fetch = originalFetch;
     }

@@ -1,4 +1,4 @@
-"""Sandbox binding + concurrent isolation (Alice ≠ Bob)."""
+"""Sandbox binding + concurrent isolation (Junnu ≠ Laddu)."""
 
 import httpx
 import pytest
@@ -25,13 +25,13 @@ def test_binding_from_api():
             "dataPlane": "schema_prefix",
             "sql": {"schema": "alibi_s1", "connectionString": "postgres://x"},
             "redis": {"prefix": "alibi:s1:", "db": 1, "url": "redis://x/1"},
-            "recorder": "alice",
+            "recorder": "junnu",
         }
     )
     assert b.id == "sb-1"
     assert b.sql_schema == "alibi_s1"
     assert b.redis_prefix == "alibi:s1:"
-    assert b.recorder == "alice"
+    assert b.recorder == "junnu"
 
 
 def test_binding_from_api_k8s_and_branch():
@@ -118,17 +118,17 @@ def _reset(monkeypatch):
 @respx.mock
 def test_middleware_binds_sandbox_id(monkeypatch):
     monkeypatch.setenv("ALIBI_MODE", "record")
-    respx.get("http://cp.test/api/sandboxes/sb-alice").mock(
+    respx.get("http://cp.test/api/sandboxes/sb-junnu").mock(
         return_value=httpx.Response(
             200,
             json={
-                "id": "sb-alice",
+                "id": "sb-junnu",
                 "projectId": "demo",
                 "mode": "schema_prefix",
                 "dataPlane": "schema_prefix",
-                "sql": {"schema": "alibi_alice"},
-                "redis": {"prefix": "alibi:alice:", "db": 1},
-                "recorder": "alice",
+                "sql": {"schema": "alibi_junnu"},
+                "redis": {"prefix": "alibi:junnu:", "db": 1},
+                "recorder": "junnu",
             },
         )
     )
@@ -154,10 +154,10 @@ def test_middleware_binds_sandbox_id(monkeypatch):
         "/who",
         headers={
             "x-alibi-sandbox": "1",
-            "x-alibi-sandbox-id": "sb-alice",
+            "x-alibi-sandbox-id": "sb-junnu",
         },
     )
     assert res.status_code == 200
-    assert res.headers.get("x-alibi-sandbox-id") == "sb-alice"
-    assert seen["id"] == "sb-alice"
-    assert seen["schema"] == "alibi_alice"
+    assert res.headers.get("x-alibi-sandbox-id") == "sb-junnu"
+    assert seen["id"] == "sb-junnu"
+    assert seen["schema"] == "alibi_junnu"

@@ -6,8 +6,8 @@ set -euo pipefail
 
 CP="${ALIBI_CONTROL_PLANE_URL:-http://127.0.0.1:4100}"
 DEMO="${DEMO_URL:-http://127.0.0.1:4200}"
-# Live sessions are private to the recorder — use seeded Alice demo key.
-AUTH=(-H "x-alibi-api-key: ${ALIBI_API_KEY:-alice-key-demo}")
+# Live sessions are private to the recorder — use seeded Junnu demo key.
+AUTH=(-H "x-alibi-api-key: ${ALIBI_API_KEY:-junnu-key-demo}")
 HDR=(-H "x-alibi-sandbox: 1" -H "content-type: application/json")
 
 echo "== health =="
@@ -24,7 +24,7 @@ echo
 
 echo "== start record session (warm pool checkout) =="
 SESSION=$(curl -sf "${AUTH[@]}" -X POST "$CP/api/projects/demo-coffee/sessions" \
-  -H 'content-type: application/json' -d '{"recorder":"Alice","isolationMode":"warm_pool"}')
+  -H 'content-type: application/json' -d '{"recorder":"Junnu","isolationMode":"warm_pool"}')
 echo "$SESSION" | tee /tmp/alibi-session.json
 SID=$(python3 -c "import json,sys; print(json.load(sys.stdin)['id'])" <<<"$SESSION")
 SBX=$(python3 -c "import json,sys; print(json.load(sys.stdin).get('sandboxId') or '')" <<<"$SESSION")

@@ -9,7 +9,7 @@ mkdir -p "$OUT"
 echo "== mode 5 k8s_job =="
 K8S=$(curl -sf -X POST "$CP/api/projects/demo-coffee/sessions" \
   -H 'content-type: application/json' \
-  -d '{"recorder":"frank","isolationMode":"k8s_job"}')
+  -d '{"recorder":"laddu-k8s","isolationMode":"k8s_job"}')
 echo "$K8S" | tee "$OUT/k8s-session.json" | python3 -m json.tool | head -60
 python3 - << PY
 import json
@@ -31,7 +31,7 @@ curl -sf "$CP/api/sandboxes/$K8S_SBX" | tee "$OUT/k8s-sandbox.json" | python3 -c
 echo "== mode 6 branch_db =="
 BR=$(curl -sf -X POST "$CP/api/projects/demo-coffee/sessions" \
   -H 'content-type: application/json' \
-  -d '{"recorder":"grace","isolationMode":"branch_db"}')
+  -d '{"recorder":"junnu-branch","isolationMode":"branch_db"}')
 echo "$BR" | tee "$OUT/branch-session.json" | python3 -m json.tool | head -60
 python3 - << PY
 import json

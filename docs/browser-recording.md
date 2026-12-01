@@ -39,7 +39,7 @@ Serve `/recorder.js` from the control plane. On the target page:
 <script src="http://127.0.0.1:4100/recorder.js"
   data-alibi-cp="http://127.0.0.1:4100"
   data-alibi-session="SESSION_ID"
-  data-alibi-api-key="alice-key-demo"></script>
+  data-alibi-api-key="junnu-key-demo"></script>
 ```
 
 The script listens for clicks, form fills, and submits and forwards them as browser steps. It does **not** replace SDK plugin observation.
