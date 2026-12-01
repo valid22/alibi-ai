@@ -131,7 +131,7 @@ POST /api/cases/:id/re-record
 | SQL observe / snapshot / restore | Yes (asyncpg wrappers) | Yes (`pg` wrappers) |
 | Redis observe / snapshot / restore | Yes (redis-py wrappers) | Yes (node-redis; hashes/streams) |
 | Fail-closed + redaction + observability | Yes | Yes |
-| Isolation modes 1–4 (default warm pool) | Yes | Yes |
+| Isolation modes 1–6 (default warm pool) | Yes | Yes |
 | verify-live orchestration | CP API | CP API |
 | Approve / re-record APIs | Yes | Yes (same CP) |
 | Compose sandbox demo | `demo-coffee-py` | `demo-coffee` (profile `node`) |
@@ -144,8 +144,8 @@ POST /api/cases/:id/re-record
 | 2 | `dedicated_db` | Dedicated Postgres database + Redis DB index |
 | 3 | `warm_pool` | **Default.** Record Start checks out a pre-warmed (1) or (2) slot |
 | 4 | `docker_session` | Per-session `docker-compose.sandbox.yml` project |
-| 5 | `k8s_job` | Roadmap |
-| 6 | `branch_db` | Roadmap |
+| 5 | `k8s_job` | Per-session k8s Pod+Service (`k8s/sandbox/`); logical binding if kubectl/cluster absent |
+| 6 | `branch_db` | Branchable Postgres (`ALIBI_BRANCH_PROVIDER=local|neon`) + Redis prefix |
 
 ```bash
 # Concurrent recorders — distinct sandboxId each

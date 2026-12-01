@@ -38,7 +38,7 @@ Use the wrapped clients so observations attach to the request span:
 - `redis.get` / `redis.set` / `redis.delete` / `hset` / `hgetall` / `xadd` / `xread` / `xrange`
 - `create_sqlalchemy_plugin(engine)` — SQLAlchemy 2.x event listeners + `search_path` pin
 
-Isolation: dedicated SQL schema (default `alibi_sandbox`) + Redis DB index / key prefix. Pools are connection-pinned per sandbox.
+Isolation modes 1–6: schema/prefix, dedicated DB, warm pool (default), docker session, k8s Job/Pod, branchable DB. Bindings pin SQL connection + Redis prefix; pools are connection-pinned per sandbox.
 
 ## Install
 

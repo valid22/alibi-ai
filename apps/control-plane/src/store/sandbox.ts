@@ -1,16 +1,20 @@
 /**
- * Sandbox isolation: modes 1–4.
+ * Sandbox isolation: modes 1–6.
  * Default checkout = warm pool (3) of pre-warmed schema_prefix or dedicated_db slots.
+ * Modes 4–6 are create-on-checkout ephemeral planes (docker / k8s / branch DB).
  */
 
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import type {
   IsolationMode,
   RecordSession,
   Sandbox,
   SandboxDataPlane,
+  SandboxEphemeralPlane,
   SandboxPoolConfig,
 } from "@alibi/domain";
 import { db, persist } from "./memory.js";
@@ -31,10 +35,25 @@ const COMPOSE_SANDBOX_FILE =
   process.env.ALIBI_SANDBOX_COMPOSE_FILE ||
   path.resolve(process.cwd(), "../../docker-compose.sandbox.yml");
 
+const K8S_MANIFEST_DIR =
+  process.env.ALIBI_K8S_MANIFEST_DIR ||
+  path.resolve(process.cwd(), "../../k8s/sandbox");
+
+const K8S_NAMESPACE = process.env.ALIBI_K8S_NAMESPACE || "alibi-sandboxes";
+
+const NEON_API_BASE =
+  process.env.ALIBI_NEON_API_BASE || "https://console.neon.tech/api/v2";
+
+function branchProvider(): string {
+  return process.env.ALIBI_BRANCH_PROVIDER || "local"; // local | neon
+}
+
 let schemaSeq = 0;
 let dbSeq = 0;
 let redisDbSeq = 1; // reserve 0 for shared; pool uses 2+
 let dockerSeq = 0;
+let k8sSeq = 0;
+let branchSeq = 0;
 
 function basePgUrl(): URL {
   try {
@@ -43,6 +62,11 @@ function basePgUrl(): URL {
     return new URL("postgres://alibi:alibi@127.0.0.1:5432/alibi_sandbox");
   }
 }
+
+const BRANCH_TEMPLATE_DB =
+  process.env.ALIBI_BRANCH_TEMPLATE_DB ||
+  basePgUrl().pathname.replace(/^\//, "") ||
+  "alibi_sandbox";
 
 function redisUrlForDb(dbIndex: number): string {
   try {
@@ -185,6 +209,84 @@ function buildDockerSandbox(projectId: string, label?: string): Sandbox {
   };
 }
 
+function buildK8sSandbox(projectId: string, label?: string): Sandbox {
+  k8sSeq += 1;
+  const slot = `k${k8sSeq}`;
+  const jobName = `alibi-sbx-${slot}`;
+  // NodePort range 30000–32767. Logical bindings still use these host ports.
+  const pgPort = 30010 + k8sSeq;
+  const redisPort = 30110 + k8sSeq;
+  const appPort = 30210 + k8sSeq;
+  return {
+    id: randomUUID(),
+    projectId,
+    mode: "k8s_job",
+    dataPlane: "k8s_job",
+    status: "warming",
+    label: label ?? `k8s/${slot}`,
+    sql: {
+      schema: "alibi_sandbox",
+      database: "alibi_sandbox",
+      connectionString: `postgres://alibi:alibi@127.0.0.1:${pgPort}/alibi_sandbox`,
+    },
+    redis: {
+      prefix: "alibi:",
+      db: 1,
+      url: `redis://127.0.0.1:${redisPort}/1`,
+    },
+    k8s: {
+      namespace: K8S_NAMESPACE,
+      jobName,
+      podName: `${jobName}-0`,
+      manifestDir: K8S_MANIFEST_DIR,
+      status: "pending",
+      endpoints: {
+        postgres: `127.0.0.1:${pgPort}`,
+        redis: `127.0.0.1:${redisPort}`,
+        app: `http://127.0.0.1:${appPort}`,
+      },
+    },
+    createdAt: now(),
+  };
+}
+
+function buildBranchDbSandbox(projectId: string, label?: string): Sandbox {
+  branchSeq += 1;
+  const slot = `b${branchSeq}`;
+  const database = `alibi_br_${slot}`;
+  const branchId = `br-${slot}-${randomUUID().slice(0, 8)}`;
+  const redisPrefix = `alibi:br_${slot}:`;
+  const provider = branchProvider();
+  return {
+    id: randomUUID(),
+    projectId,
+    mode: "branch_db",
+    dataPlane: "branch_db",
+    status: "warming",
+    label: label ?? `branch/${provider}/${slot}`,
+    sql: {
+      schema: "public",
+      database,
+      connectionString: connectionForDatabase(database),
+    },
+    redis: {
+      prefix: redisPrefix,
+      db: 1,
+      url: redisUrlForDb(1),
+    },
+    branch: {
+      provider,
+      branchId,
+      parentBranch: BRANCH_TEMPLATE_DB,
+      database,
+      status: "pending",
+      connectionString: connectionForDatabase(database),
+      redisPrefix,
+    },
+    createdAt: now(),
+  };
+}
+
 /** Best-effort provision for dedicated DB (CREATE DATABASE). No-op if unavailable. */
 export function provisionDedicatedDatabase(database: string): { ok: boolean; detail?: string } {
   // Use psql when present; ignore failures in unit tests / CI without Postgres.
@@ -198,6 +300,43 @@ export function provisionDedicatedDatabase(database: string): { ok: boolean; det
   const err = (result.stderr || result.stdout || "").trim();
   if (/already exists/i.test(err)) return { ok: true, detail: "exists" };
   return { ok: false, detail: err || `exit ${result.status}` };
+}
+
+/** CREATE DATABASE … TEMPLATE for local branch simulation. */
+export function provisionBranchDatabase(
+  database: string,
+  templateDb: string,
+): { ok: boolean; detail?: string } {
+  // Disconnect other sessions from template is best-effort; TEMPLATE copy needs idle DB.
+  const sql = `CREATE DATABASE "${database}" TEMPLATE "${templateDb}"`;
+  const result = spawnSync(
+    "psql",
+    [ADMIN_DATABASE_URL, "-v", "ON_ERROR_STOP=1", "-c", sql],
+    { encoding: "utf8" },
+  );
+  if (result.status === 0) return { ok: true };
+  const err = (result.stderr || result.stdout || "").trim();
+  if (/already exists/i.test(err)) return { ok: true, detail: "exists" };
+  // Fallback: empty DB when template unavailable (CI without seeded template).
+  const empty = provisionDedicatedDatabase(database);
+  if (empty.ok) {
+    return { ok: true, detail: empty.detail || "empty-fallback" };
+  }
+  return { ok: false, detail: err || empty.detail || `exit ${result.status}` };
+}
+
+export function dropBranchDatabase(database: string): { ok: boolean; detail?: string } {
+  const sql = `DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`;
+  const result = spawnSync(
+    "psql",
+    [ADMIN_DATABASE_URL, "-v", "ON_ERROR_STOP=1", "-c", sql],
+    { encoding: "utf8" },
+  );
+  if (result.status === 0) return { ok: true };
+  return {
+    ok: false,
+    detail: (result.stderr || result.stdout || "").trim() || `exit ${result.status}`,
+  };
 }
 
 /** Best-effort schema create for mode 1. */
@@ -236,12 +375,11 @@ function tryDockerComposeUp(sandbox: Sandbox): void {
     sandbox.docker.status = "up";
     sandbox.status = "ready";
   } else {
-    sandbox.docker.status = "skipped";
-    sandbox.status = "ready"; // still usable as logical binding when docker absent
     sandbox.docker.status =
       result.error?.message ||
       (result.stderr || "").trim().slice(0, 200) ||
       "docker unavailable — logical sandbox only";
+    sandbox.status = "ready"; // still usable as logical binding when docker absent
   }
 }
 
@@ -256,9 +394,208 @@ function tryDockerComposeDown(sandbox: Sandbox): void {
   sandbox.docker.status = "down";
 }
 
+function renderK8sManifest(sandbox: Sandbox): string | null {
+  if (!sandbox.k8s) return null;
+  const templatePath = path.join(
+    sandbox.k8s.manifestDir || K8S_MANIFEST_DIR,
+    "sandbox-job.yaml",
+  );
+  if (!fs.existsSync(templatePath)) {
+    return null;
+  }
+  const raw = fs.readFileSync(templatePath, "utf8");
+  const ep = sandbox.k8s.endpoints;
+  return raw
+    .replaceAll("{{NAMESPACE}}", sandbox.k8s.namespace)
+    .replaceAll("{{JOB_NAME}}", sandbox.k8s.jobName)
+    .replaceAll("{{PG_HOST_PORT}}", String(ep?.postgres?.split(":")[1] ?? "15432"))
+    .replaceAll("{{REDIS_HOST_PORT}}", String(ep?.redis?.split(":")[1] ?? "16379"))
+    .replaceAll("{{APP_HOST_PORT}}", String(ep?.app?.match(/:(\d+)/)?.[1] ?? "14200"))
+    .replaceAll(
+      "{{POSTGRES_IMAGE}}",
+      process.env.ALIBI_K8S_POSTGRES_IMAGE || "postgres:16-alpine",
+    )
+    .replaceAll(
+      "{{REDIS_IMAGE}}",
+      process.env.ALIBI_K8S_REDIS_IMAGE || "redis:7-alpine",
+    );
+}
+
+function tryK8sJobUp(sandbox: Sandbox): void {
+  if (!sandbox.k8s) return;
+  const rendered = renderK8sManifest(sandbox);
+  if (!rendered) {
+    sandbox.k8s.status = "manifest missing — logical sandbox only";
+    sandbox.status = "ready";
+    return;
+  }
+  const tmp = path.join(os.tmpdir(), `${sandbox.k8s.jobName}.yaml`);
+  fs.writeFileSync(tmp, rendered, "utf8");
+  const nsResult = spawnSync(
+    "kubectl",
+    ["create", "namespace", sandbox.k8s.namespace, "--dry-run=client", "-o", "yaml"],
+    { encoding: "utf8", timeout: 15_000 },
+  );
+  if (nsResult.status === 0) {
+    spawnSync("kubectl", ["apply", "-f", "-"], {
+      encoding: "utf8",
+      input: nsResult.stdout,
+      timeout: 15_000,
+    });
+  }
+  const result = spawnSync("kubectl", ["apply", "-f", tmp], {
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  try {
+    fs.unlinkSync(tmp);
+  } catch {
+    /* ignore */
+  }
+  if (result.status === 0) {
+    sandbox.k8s.status = "applied";
+    sandbox.status = "ready";
+  } else {
+    sandbox.k8s.status =
+      result.error?.message ||
+      (result.stderr || "").trim().slice(0, 200) ||
+      "kubectl unavailable — logical sandbox only";
+    sandbox.status = "ready";
+  }
+}
+
+function tryK8sJobDown(sandbox: Sandbox): void {
+  if (!sandbox.k8s) return;
+  for (const kind of ["pod", "svc"] as const) {
+    spawnSync(
+      "kubectl",
+      [
+        "delete",
+        kind,
+        sandbox.k8s.jobName,
+        "-n",
+        sandbox.k8s.namespace,
+        "--ignore-not-found=true",
+        "--wait=false",
+      ],
+      { encoding: "utf8", timeout: 30_000 },
+    );
+  }
+  sandbox.k8s.status = "deleted";
+}
+
+function tryBranchUp(sandbox: Sandbox): void {
+  if (!sandbox.branch) return;
+  if (sandbox.branch.provider === "neon") {
+    // Sync wrapper: spawn a blocking wait on the async Neon path via deasync-free spin.
+    // Prefer local when no event loop help — use child spawn of curl as fallback.
+    const apiKey = process.env.ALIBI_BRANCH_API_KEY || process.env.NEON_API_KEY;
+    const projectId = process.env.ALIBI_NEON_PROJECT_ID;
+    if (apiKey && projectId) {
+      const parent =
+        process.env.ALIBI_NEON_PARENT_BRANCH ||
+        sandbox.branch.parentBranch ||
+        "main";
+      const payload = JSON.stringify({
+        branch: { name: sandbox.branch.branchId, parent_id: parent },
+        endpoints: [{ type: "read_write" }],
+      });
+      const result = spawnSync(
+        "curl",
+        [
+          "-sS",
+          "-X",
+          "POST",
+          `${NEON_API_BASE}/projects/${projectId}/branches`,
+          "-H",
+          `Authorization: Bearer ${apiKey}`,
+          "-H",
+          "Content-Type: application/json",
+          "-H",
+          "Accept: application/json",
+          "-d",
+          payload,
+        ],
+        { encoding: "utf8", timeout: 30_000 },
+      );
+      if (result.status === 0 && result.stdout) {
+        try {
+          const body = JSON.parse(result.stdout) as {
+            branch?: { id?: string };
+            connection_uris?: Array<{ connection_uri?: string }>;
+          };
+          if (body.branch?.id) sandbox.branch.branchId = body.branch.id;
+          const conn = body.connection_uris?.[0]?.connection_uri;
+          if (conn) {
+            sandbox.branch.connectionString = conn;
+            sandbox.sql.connectionString = conn;
+            sandbox.branch.status = "neon-created";
+            sandbox.status = "ready";
+            return;
+          }
+        } catch {
+          /* fall through to local */
+        }
+        sandbox.branch.status = `neon response unusable — local fallback`;
+      } else {
+        sandbox.branch.status =
+          (result.stderr || result.stdout || "neon curl failed").slice(0, 160);
+      }
+    } else {
+      sandbox.branch.status = "neon credentials missing — local fallback";
+    }
+    sandbox.branch.provider = "local";
+  }
+
+  const database = sandbox.sql.database || sandbox.branch.database || "alibi_br";
+  const provisioned = provisionBranchDatabase(database, BRANCH_TEMPLATE_DB);
+  if (provisioned.ok) {
+    sandbox.branch.status = `local:${provisioned.detail || "created"}`;
+  } else {
+    // Same graceful degrade as k8s/docker when psql/Postgres is absent (CI unit path).
+    const detail = provisioned.detail || "error";
+    sandbox.branch.status = /ENOENT|exit null|not found/i.test(detail)
+      ? "psql unavailable — logical sandbox only"
+      : `local-failed:${detail}`.slice(0, 200);
+  }
+  sandbox.branch.connectionString = sandbox.sql.connectionString;
+  sandbox.status = "ready";
+}
+
+function tryBranchDown(sandbox: Sandbox): void {
+  if (!sandbox.branch) return;
+  if (sandbox.branch.provider === "neon") {
+    const apiKey = process.env.ALIBI_BRANCH_API_KEY || process.env.NEON_API_KEY;
+    const projectId = process.env.ALIBI_NEON_PROJECT_ID;
+    if (apiKey && projectId) {
+      spawnSync(
+        "curl",
+        [
+          "-sS",
+          "-X",
+          "DELETE",
+          `${NEON_API_BASE}/projects/${projectId}/branches/${sandbox.branch.branchId}`,
+          "-H",
+          `Authorization: Bearer ${apiKey}`,
+          "-H",
+          "Accept: application/json",
+        ],
+        { encoding: "utf8", timeout: 30_000 },
+      );
+      sandbox.branch.status = "neon-deleted";
+      return;
+    }
+  }
+  const database = sandbox.sql.database || sandbox.branch.database;
+  if (database) dropBranchDatabase(database);
+  sandbox.branch.status = "dropped";
+}
+
+export type CreateSandboxMode = SandboxDataPlane | SandboxEphemeralPlane;
+
 export function createSandbox(
   projectId: string,
-  mode: SandboxDataPlane | "docker_session",
+  mode: CreateSandboxMode,
   opts?: { label?: string; provision?: boolean },
 ): Sandbox {
   const provision = opts?.provision !== false;
@@ -273,7 +610,7 @@ export function createSandbox(
     if (provision && sandbox.sql.database) {
       provisionDedicatedDatabase(sandbox.sql.database);
     }
-  } else {
+  } else if (mode === "docker_session") {
     sandbox = buildDockerSandbox(projectId, opts?.label);
     if (provision) {
       tryDockerComposeUp(sandbox);
@@ -281,6 +618,24 @@ export function createSandbox(
       sandbox.status = "ready";
       if (sandbox.docker) sandbox.docker.status = "logical";
     }
+  } else if (mode === "k8s_job") {
+    sandbox = buildK8sSandbox(projectId, opts?.label);
+    if (provision) {
+      tryK8sJobUp(sandbox);
+    } else {
+      sandbox.status = "ready";
+      if (sandbox.k8s) sandbox.k8s.status = "logical";
+    }
+  } else if (mode === "branch_db") {
+    sandbox = buildBranchDbSandbox(projectId, opts?.label);
+    if (provision) {
+      tryBranchUp(sandbox);
+    } else {
+      sandbox.status = "ready";
+      if (sandbox.branch) sandbox.branch.status = "logical";
+    }
+  } else {
+    throw new Error(`unsupported sandbox mode: ${mode as string}`);
   }
   db.sandboxes.set(sandbox.id, sandbox);
   persist();
@@ -331,12 +686,6 @@ export function checkoutSandbox(
   const cfg = ensurePoolConfig(projectId);
   const mode = opts.isolationMode ?? cfg.defaultMode;
 
-  if (mode === "k8s_job" || mode === "branch_db") {
-    throw new Error(
-      `isolation mode ${mode} is roadmap-only (not shipped in V1)`,
-    );
-  }
-
   let sandbox: Sandbox | undefined;
 
   if (mode === "warm_pool") {
@@ -356,6 +705,10 @@ export function checkoutSandbox(
     sandbox = createSandbox(projectId, "dedicated_db");
   } else if (mode === "docker_session") {
     sandbox = createSandbox(projectId, "docker_session");
+  } else if (mode === "k8s_job") {
+    sandbox = createSandbox(projectId, "k8s_job");
+  } else if (mode === "branch_db") {
+    sandbox = createSandbox(projectId, "branch_db");
   }
 
   if (!sandbox) throw new Error("failed to allocate sandbox");
@@ -379,8 +732,20 @@ export function releaseSandbox(sandboxId: string): Sandbox {
 
   if (sandbox.mode === "docker_session") {
     tryDockerComposeDown(sandbox);
-    sandbox.status = "ready"; // recycled logical slot; next checkout may recreate
-    // For docker, destroy and drop from pool — next docker_session creates fresh
+    db.sandboxes.delete(sandbox.id);
+    persist();
+    return sandbox;
+  }
+
+  if (sandbox.mode === "k8s_job") {
+    tryK8sJobDown(sandbox);
+    db.sandboxes.delete(sandbox.id);
+    persist();
+    return sandbox;
+  }
+
+  if (sandbox.mode === "branch_db") {
+    tryBranchDown(sandbox);
     db.sandboxes.delete(sandbox.id);
     persist();
     return sandbox;

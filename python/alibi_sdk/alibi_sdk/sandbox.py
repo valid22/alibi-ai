@@ -1,4 +1,4 @@
-"""Sandbox binding — isolation modes 1–4."""
+"""Sandbox binding — isolation modes 1–6."""
 
 from __future__ import annotations
 
@@ -15,7 +15,13 @@ IsolationMode = Literal[
     "branch_db",
 ]
 
-DataPlane = Literal["schema_prefix", "dedicated_db", "docker_session"]
+DataPlane = Literal[
+    "schema_prefix",
+    "dedicated_db",
+    "docker_session",
+    "k8s_job",
+    "branch_db",
+]
 
 
 @dataclass
@@ -33,6 +39,8 @@ class SandboxBinding:
     redis_db: int = 1
     redis_url: Optional[str] = None
     docker: Optional[dict[str, Any]] = None
+    k8s: Optional[dict[str, Any]] = None
+    branch: Optional[dict[str, Any]] = None
     recorder: Optional[str] = None
     extras: dict[str, Any] = field(default_factory=dict)
 
@@ -52,6 +60,8 @@ class SandboxBinding:
             redis_db=int(redis.get("db") if redis.get("db") is not None else 1),
             redis_url=redis.get("url"),
             docker=payload.get("docker"),
+            k8s=payload.get("k8s"),
+            branch=payload.get("branch"),
             recorder=payload.get("recorder"),
         )
 
