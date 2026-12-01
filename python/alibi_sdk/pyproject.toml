@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "alibi-sdk"
 version = "0.1.0"
-description = "Alibi.AI Python SDK — FastAPI middleware (off|record|verify) with SQL/Redis plugins"
+description = "Alibi.AI Python SDK — FastAPI middleware (off|record|verify) with SQL/Redis/Kafka/S3/queue plugins"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
