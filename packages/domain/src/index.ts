@@ -330,7 +330,7 @@ export interface RecordSession {
   steps: Step[];
   /** Isolation strategy requested at Start (default warm_pool). */
   isolationMode?: IsolationMode;
-  /** Checked-out sandbox — Alice ≠ Bob. */
+  /** Checked-out sandbox — Junnu ≠ Laddu. */
   sandboxId?: Id;
   /** Live sessions are private to this recorder until save-case. */
   recorder?: string;

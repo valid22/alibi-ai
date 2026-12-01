@@ -45,7 +45,7 @@ Re-execute a case against the target app with `x-alibi-mode: verify` after resto
 
 No. Live Record/Verify sessions are **private to the recorder**. After save, **cases and runs are project-shared**.
 
-### Do Alice and Bob share a sandbox?
+### Do Junnu and Laddu share a sandbox?
 
 No. Multi-recorder = one sandbox session per Record (`sandboxId`). Modes 1–6 isolate schema/DB/containers/branches as configured.
 

@@ -40,7 +40,7 @@ Sandbox defaults:
 Numbered what it does:
 
 1. Seeds menu + captures a **baseline** (SQL tables + Redis keys) into the control plane.
-2. Starts a **Record** session (warm-pool checkout; Alice demo API key).
+2. Starts a **Record** session (warm-pool checkout; Junnu demo API key).
 3. Drives `/menu` → `/orders` → `/orders/:id/pay` with sandbox + session headers (SDK uploads steps with real mutations).
 4. **Saves a case** from the session.
 5. Runs `POST /api/projects/demo-coffee/verify-live` (replays with `x-alibi-mode: verify`; SDK restores baseline, diffs, reports the run).
@@ -52,7 +52,7 @@ Open http://127.0.0.1:4100 — case timeline, run diffs, approve queue.
 ### Extra smokes
 
 ```bash
-./scripts/smoke_alice_bob_sandboxes.sh   # concurrent isolated recorders
+./scripts/smoke_junnu_laddu_sandboxes.sh   # concurrent isolated recorders
 ./scripts/smoke_isolation_56.sh          # modes 5–6 (logical/local without cluster/Neon)
 ```
 
@@ -78,7 +78,7 @@ Then run `./scripts/smoke_record_verify.sh`.
 
 ```bash
 SESSION=$(curl -s -X POST http://127.0.0.1:4100/api/projects/demo-coffee/sessions \
-  -H 'content-type: application/json' -H 'x-alibi-api-key: alice-key-demo' -d '{}')
+  -H 'content-type: application/json' -H 'x-alibi-api-key: junnu-key-demo' -d '{}')
 SID=$(echo "$SESSION" | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])")
 SBX=$(echo "$SESSION" | python3 -c "import json,sys; print(json.load(sys.stdin).get('sandboxId') or '')")
 
@@ -86,7 +86,7 @@ curl -si -H 'x-alibi-sandbox: 1' -H "x-alibi-session-id: $SID" \
   ${SBX:+-H "x-alibi-sandbox-id: $SBX"} \
   http://127.0.0.1:4200/menu
 
-curl -s -H 'x-alibi-api-key: alice-key-demo' "http://127.0.0.1:4100/api/sessions/$SID"
+curl -s -H 'x-alibi-api-key: junnu-key-demo' "http://127.0.0.1:4100/api/sessions/$SID"
 ```
 
 ## Where data lives

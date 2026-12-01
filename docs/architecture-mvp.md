@@ -14,7 +14,7 @@ Not a Postman clone. Backend capture primary (optional browser authoring aid). O
 |--------|----------|
 | Capture | Process boundary (SDK in backend); browser only drives the app |
 | Step model | One inbound API = one step; plugins attach via request/trace span |
-| Isolation | Mode flag + sandbox marker; **multi-recorder** = one sandbox session per Record (Alice ≠ Bob) |
+| Isolation | Mode flag + sandbox marker; **multi-recorder** = one sandbox session per Record (Junnu ≠ Laddu) |
 | Isolation modes | **(1)** schema + Redis prefix · **(2)** dedicated DB + Redis DB · **(3)** warm sandbox pool · **(4)** per-session Docker · **(5)** k8s Job/Pod · **(6)** branch DBs |
 | Default mode | **(3) warm pool** — checkout a pre-warmed (1) or (2) sandbox on Record Start |
 | Ship now | Modes **1–6** (default remains warm pool; 5–6 create-on-checkout with logical/local fallback for CI) |

@@ -176,8 +176,8 @@ POST /api/hosted-envs/:id/provision
 
 ```bash
 # Concurrent recorders — distinct sandboxId each
-curl -X POST .../projects/demo-coffee/sessions -d '{"recorder":"alice"}'
-curl -X POST .../projects/demo-coffee/sessions -d '{"recorder":"bob"}'
+curl -X POST .../projects/demo-coffee/sessions -d '{"recorder":"junnu"}'
+curl -X POST .../projects/demo-coffee/sessions -d '{"recorder":"laddu"}'
 ```
 
 Drive the target with `x-alibi-sandbox-id: <id>` (SDK binds schema/prefix/DB for plugins).

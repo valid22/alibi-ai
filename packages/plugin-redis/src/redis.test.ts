@@ -23,13 +23,13 @@ describe("plugin-redis", () => {
         mode: "schema_prefix",
         dataPlane: "schema_prefix",
         sqlSchema: "alibi_b",
-        redisPrefix: "alibi:bob:",
+        redisPrefix: "alibi:laddu:",
         redisDb: 3,
       },
       () => {
-        assert.equal(plugin.activePrefix(), "alibi:bob:");
+        assert.equal(plugin.activePrefix(), "alibi:laddu:");
         assert.equal(plugin.activeDb(), 3);
-        assert.equal(plugin.key("menu"), "alibi:bob:menu");
+        assert.equal(plugin.key("menu"), "alibi:laddu:menu");
       },
     );
   });

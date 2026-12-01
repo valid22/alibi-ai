@@ -62,15 +62,15 @@ async def test_kafka_sandbox_prefix():
         sql_schema="alibi_a",
         redis_prefix="alibi:a:",
         redis_db=1,
-        extras={"kafka_prefix": "alibi.alice."},
+        extras={"kafka_prefix": "alibi.junnu."},
     )
     token = set_sandbox_binding(binding)
     try:
         await plugin.produce("events", {"ok": True})
         handle = await plugin.snapshot(_span())
-        assert handle.data["prefix"] == "alibi.alice."
+        assert handle.data["prefix"] == "alibi.junnu."
         assert "events" in handle.data["topics"]
-        assert "alibi.alice.events" in store.topics
+        assert "alibi.junnu.events" in store.topics
     finally:
         reset_sandbox_binding(token)
 

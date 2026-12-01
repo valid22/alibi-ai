@@ -20,7 +20,7 @@ Per Record/Verify session the control plane renders `k8s/sandbox/sandbox-job.yam
 explains the skip). Same pattern as mode 4 without Docker.
 
 ```bash
-curl -X POST .../sessions -d '{"isolationMode":"k8s_job","recorder":"frank"}'
+curl -X POST .../sessions -d '{"isolationMode":"k8s_job","recorder":"laddu-k8s"}'
 # Full cluster runbook: k8s/sandbox/README.md
 ```
 
@@ -45,7 +45,7 @@ or the API call fail so Session Start never hard-crashes in CI.
 
 ```bash
 export ALIBI_BRANCH_PROVIDER=local
-curl -X POST .../sessions -d '{"isolationMode":"branch_db","recorder":"grace"}'
+curl -X POST .../sessions -d '{"isolationMode":"branch_db","recorder":"junnu-branch"}'
 ```
 
 ## Smoke

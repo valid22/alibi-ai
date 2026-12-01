@@ -30,7 +30,7 @@ Imagine a coffee shop API: `GET /menu` → `POST /orders` → `POST /orders/:id/
 
 With **mocks alone** (WireMock, VCR, Keploy-style dependency mocks), a regression that still returns `200 OK` but writes the wrong payment amount, skips the Redis update, or double-inserts a row can still **pass**. The HTTP shape looked fine; the stores drifted.
 
-With **Alibi**, that journey is a saved **case** pinned to a **baseline**. Verify-live restores the baseline, hits the real sandbox Postgres/Redis, and fails if the mutations/reads do not match the contract. Alice and Bob can record concurrently in isolated sandboxes; once a case is saved, the whole project shares it.
+With **Alibi**, that journey is a saved **case** pinned to a **baseline**. Verify-live restores the baseline, hits the real sandbox Postgres/Redis, and fails if the mutations/reads do not match the contract. Junnu and Laddu can record concurrently in isolated sandboxes; once a case is saved, the whole project shares it.
 
 Full narrative: [docs/use-cases.md](./docs/use-cases.md).
 
@@ -63,14 +63,14 @@ docker compose up --build
 What the script does, in order:
 
 1. Seeds menu data and captures a **baseline** (SQL + Redis snapshot).
-2. Starts a **Record** session (warm-pool sandbox checkout; Alice demo API key).
+2. Starts a **Record** session (warm-pool sandbox checkout; Junnu demo API key).
 3. Drives `/menu` → `/orders` → `/orders/:id/pay` with `x-alibi-sandbox: 1` and the session/sandbox headers.
 4. **Saves a case** from the session.
 5. Runs **verify-live** (control plane replays with `x-alibi-mode: verify`; SDK restores baseline, diffs, reports the run).
 
 Open http://127.0.0.1:4100 to inspect the case, step timeline, and run diffs.
 
-Concurrent Alice/Bob sandboxes: `./scripts/smoke_alice_bob_sandboxes.sh`.  
+Concurrent Junnu/Laddu sandboxes: `./scripts/smoke_junnu_laddu_sandboxes.sh`.  
 Isolation 5–6 smoke: `./scripts/smoke_isolation_56.sh`.
 
 More detail: [docs/developer-quickstart.md](./docs/developer-quickstart.md).
@@ -93,7 +93,7 @@ Baseline ──► Record (private session) ──► Save case (shared)
 
 1. **Baseline** — versioned SQL+Redis (plugin) snapshot; cases pin a baseline version.
 2. **Record** — live session is private to the recorder; each inbound API = one step with observed mutations/reads.
-3. **Save case** — case becomes project-shared (Bob can see Alice’s saved case).
+3. **Save case** — case becomes project-shared (Laddu can see Junnu’s saved case).
 4. **Verify-live** — restore baseline → replay steps against real sandbox → diff touched rows/keys.
 5. **Resolve** — approve (update golden), re-record, suppress a volatile field, or fix the product code.
 
@@ -184,7 +184,7 @@ Full env table, plugins, and APIs: [docs/sdk-guide.md](./docs/sdk-guide.md).
 | 5 | `k8s_job` | Per-session Kubernetes Pod + Service (`k8s/sandbox/`); logical binding if no cluster |
 | 6 | `branch_db` | Branchable Postgres (`local` TEMPLATE or Neon) + Redis prefix |
 
-Alice ≠ Bob: each Record checks out its own `sandboxId`. Details for 5–6: [docs/isolation-modes-56.md](./docs/isolation-modes-56.md).
+Junnu ≠ Laddu: each Record checks out its own `sandboxId`. Details for 5–6: [docs/isolation-modes-56.md](./docs/isolation-modes-56.md).
 
 ---
 

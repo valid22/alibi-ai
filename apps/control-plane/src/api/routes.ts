@@ -437,7 +437,7 @@ api.post("/sandboxes/:id/release", (req, res) => {
 
 /**
  * Record session: Start → checkout sandbox (default warm_pool) → steps → Stop.
- * Concurrent recorders (Alice/Bob) each receive a distinct sandboxId.
+ * Concurrent recorders (Junnu/Laddu) each receive a distinct sandboxId.
  */
 api.post("/projects/:id/sessions", async (req, res) => {
   const project = db.projects.get(req.params.id);

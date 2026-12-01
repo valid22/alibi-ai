@@ -30,7 +30,7 @@ def _reset(monkeypatch):
 
 def test_redact_value_secrets():
     payload = {
-        "user": "alice",
+        "user": "junnu",
         "password": "hunter2",
         "nested": {"api_key": "sk-live", "ok": 1},
     }
@@ -38,7 +38,7 @@ def test_redact_value_secrets():
     assert out["password"] == "[REDACTED]"
     assert out["nested"]["api_key"] == "[REDACTED]"
     assert out["nested"]["ok"] == 1
-    assert out["user"] == "alice"
+    assert out["user"] == "junnu"
 
 
 def test_redact_sql():
@@ -152,7 +152,7 @@ def test_record_redacts_password_in_body(monkeypatch):
         res = client.post(
             "/login",
             headers={"x-alibi-sandbox": "1"},
-            json={"user": "alice", "password": "hunter2"},
+            json={"user": "junnu", "password": "hunter2"},
         )
         assert res.status_code == 200
         assert route.called
@@ -160,6 +160,6 @@ def test_record_redacts_password_in_body(monkeypatch):
 
         body = json.loads(route.calls.last.request.content)
         assert body["request"]["body"]["password"] == "[REDACTED]"
-        assert body["request"]["body"]["user"] == "alice"
+        assert body["request"]["body"]["user"] == "junnu"
 
     _run()
