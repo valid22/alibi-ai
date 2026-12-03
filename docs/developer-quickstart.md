@@ -6,12 +6,9 @@ Shortest path: **Docker Compose** (Python demo + Postgres + Redis + control plan
 
 ## Prerequisites
 
-**Compose (Option A)** requires:
+**Compose (Option A)** requires Docker installed and running.
 
-- Docker installed and the daemon running
-- Docker networking that lets containers reach each other (normal Docker Desktop / Linux bridge)
-
-Without those, Compose will not start cleanly — use **Option B** instead.
+Without that, Compose will not start — use **Option B** instead.
 
 **Option B** requires Node 20+ / pnpm 9+, Python 3.10+, Postgres 16, and Redis 7.
 
