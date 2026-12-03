@@ -5,7 +5,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -63,13 +63,19 @@ const REDIS_BASE_URL =
   process.env.REDIS_URL ||
   "redis://127.0.0.1:6379/0";
 
+/** Prefer /repo mounts from Compose; fall back to monorepo-relative paths for local `pnpm dev`. */
+function resolveRepoPath(...parts: string[]): string {
+  const underRepo = path.join("/repo", ...parts);
+  if (fs.existsSync(underRepo)) return underRepo;
+  return path.resolve(process.cwd(), "../..", ...parts);
+}
+
 const COMPOSE_SANDBOX_FILE =
   process.env.ALIBI_SANDBOX_COMPOSE_FILE ||
-  path.resolve(process.cwd(), "../../docker-compose.sandbox.yml");
+  resolveRepoPath("docker-compose.sandbox.yml");
 
 const K8S_MANIFEST_DIR =
-  process.env.ALIBI_K8S_MANIFEST_DIR ||
-  path.resolve(process.cwd(), "../../k8s/sandbox");
+  process.env.ALIBI_K8S_MANIFEST_DIR || resolveRepoPath("k8s", "sandbox");
 
 const K8S_NAMESPACE = process.env.ALIBI_K8S_NAMESPACE || "alibi-sandboxes";
 
@@ -113,6 +119,13 @@ function redisUrlForDb(dbIndex: number): string {
 function connectionForDatabase(database: string): string {
   const u = basePgUrl();
   u.pathname = `/${database}`;
+  return u.toString();
+}
+
+/** Connect to the maintenance DB so CREATE/DROP DATABASE is not blocked by our own session. */
+function maintenanceDatabaseUrl(): string {
+  const u = basePgUrl();
+  u.pathname = "/postgres";
   return u.toString();
 }
 
@@ -278,7 +291,8 @@ function buildK8sSandbox(projectId: string, label?: string): Sandbox {
     k8s: {
       namespace: K8S_NAMESPACE,
       jobName,
-      podName: `${jobName}-0`,
+      // Manifest uses JOB_NAME as the Pod metadata.name (not a Job with -0 suffix).
+      podName: jobName,
       manifestDir: K8S_MANIFEST_DIR,
       status: "pending",
       endpoints: {
@@ -331,7 +345,7 @@ function buildBranchDbSandbox(projectId: string, label?: string): Sandbox {
 /** Best-effort provision for dedicated DB (CREATE DATABASE). No-op if unavailable. */
 export function provisionDedicatedDatabase(database: string): { ok: boolean; detail?: string } {
   // Use psql when present; ignore failures in unit tests / CI without Postgres.
-  const admin = ADMIN_DATABASE_URL;
+  const admin = maintenanceDatabaseUrl();
   const result = spawnSync(
     "psql",
     [admin, "-v", "ON_ERROR_STOP=1", "-c", `CREATE DATABASE ${database}`],
@@ -348,29 +362,45 @@ export function provisionBranchDatabase(
   database: string,
   templateDb: string,
 ): { ok: boolean; detail?: string } {
-  // Disconnect other sessions from template is best-effort; TEMPLATE copy needs idle DB.
-  const sql = `CREATE DATABASE "${database}" TEMPLATE "${templateDb}"`;
-  const result = spawnSync(
-    "psql",
-    [ADMIN_DATABASE_URL, "-v", "ON_ERROR_STOP=1", "-c", sql],
-    { encoding: "utf8" },
-  );
-  if (result.status === 0) return { ok: true };
-  const err = (result.stderr || result.stdout || "").trim();
-  if (/already exists/i.test(err)) return { ok: true, detail: "exists" };
-  // Fallback: empty DB when template unavailable (CI without seeded template).
+  const admin = maintenanceDatabaseUrl();
+  const safeTemplate = templateDb.replace(/'/g, "''");
+  const terminateSql = `
+SELECT pg_terminate_backend(pid)
+FROM pg_stat_activity
+WHERE datname = '${safeTemplate}'
+  AND pid <> pg_backend_pid();`;
+  const createSql = `CREATE DATABASE "${database}" TEMPLATE "${templateDb}"`;
+  let lastErr = "";
+  // Retry: other services may reconnect to the template between terminate and CREATE.
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    spawnSync(
+      "psql",
+      [admin, "-v", "ON_ERROR_STOP=1", "-c", terminateSql],
+      { encoding: "utf8", timeout: 10_000 },
+    );
+    const result = spawnSync(
+      "psql",
+      [admin, "-v", "ON_ERROR_STOP=1", "-c", createSql],
+      { encoding: "utf8", timeout: 30_000 },
+    );
+    if (result.status === 0) return { ok: true, detail: "template" };
+    lastErr = (result.stderr || result.stdout || "").trim();
+    if (/already exists/i.test(lastErr)) return { ok: true, detail: "exists" };
+    if (!/being accessed by other users/i.test(lastErr)) break;
+  }
+  // Documented fallback: empty DB when template stays busy (e.g. live demo pool).
   const empty = provisionDedicatedDatabase(database);
   if (empty.ok) {
     return { ok: true, detail: empty.detail || "empty-fallback" };
   }
-  return { ok: false, detail: err || empty.detail || `exit ${result.status}` };
+  return { ok: false, detail: lastErr || empty.detail || "template+empty failed" };
 }
 
 export function dropBranchDatabase(database: string): { ok: boolean; detail?: string } {
   const sql = `DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`;
   const result = spawnSync(
     "psql",
-    [ADMIN_DATABASE_URL, "-v", "ON_ERROR_STOP=1", "-c", sql],
+    [maintenanceDatabaseUrl(), "-v", "ON_ERROR_STOP=1", "-c", sql],
     { encoding: "utf8" },
   );
   if (result.status === 0) return { ok: true };
@@ -395,14 +425,37 @@ export function provisionSchema(schema: string): { ok: boolean; detail?: string 
   };
 }
 
+/** Host checkout path for mode-4 compose (daemon bind mounts / build context). */
+function hostRepoDir(): string | undefined {
+  const fromEnv = process.env.ALIBI_HOST_REPO_DIR?.trim();
+  if (fromEnv) return fromEnv;
+  return undefined;
+}
+
+function dockerComposeFileAndCwd(): { file: string; cwd?: string; repoDir: string } {
+  const host = hostRepoDir();
+  if (host) {
+    return {
+      file: path.join(host, "docker-compose.sandbox.yml"),
+      cwd: host,
+      repoDir: host,
+    };
+  }
+  const file = COMPOSE_SANDBOX_FILE;
+  const repoDir = path.dirname(file);
+  return { file, cwd: repoDir, repoDir };
+}
+
 function tryDockerComposeUp(sandbox: Sandbox): void {
   if (!sandbox.docker) return;
-  const file = sandbox.docker.composeFile || COMPOSE_SANDBOX_FILE;
+  const { file, cwd, repoDir } = dockerComposeFileAndCwd();
+  sandbox.docker.composeFile = file;
   const project = sandbox.docker.composeProject;
   const ep = sandbox.docker.endpoints;
   const env = {
     ...process.env,
     COMPOSE_PROJECT_NAME: project,
+    ALIBI_SANDBOX_REPO_DIR: repoDir,
     ALIBI_SBX_PG_PORT: String(ep?.postgres?.split(":")[1] ?? 5432),
     ALIBI_SBX_REDIS_PORT: String(ep?.redis?.split(":")[1] ?? 6379),
     ALIBI_SBX_APP_PORT: String(ep?.app?.match(/:(\d+)/)?.[1] ?? 4200),
@@ -410,27 +463,34 @@ function tryDockerComposeUp(sandbox: Sandbox): void {
   const result = spawnSync(
     "docker",
     ["compose", "-f", file, "-p", project, "up", "-d", "--build"],
-    { encoding: "utf8", env, timeout: 120_000 },
+    { encoding: "utf8", env, cwd, timeout: 180_000 },
   );
   if (result.status === 0) {
     sandbox.docker.status = "up";
     sandbox.status = "ready";
   } else {
-    sandbox.docker.status =
+    const detail = (
       result.error?.message ||
-      (result.stderr || "").trim().slice(0, 200) ||
-      "docker unavailable — logical sandbox only";
+      (result.stderr || result.stdout || "").trim() ||
+      "docker unavailable — logical sandbox only"
+    ).slice(-240);
+    sandbox.docker.status = detail;
     sandbox.status = "ready"; // still usable as logical binding when docker absent
   }
 }
 
 function tryDockerComposeDown(sandbox: Sandbox): void {
   if (!sandbox.docker) return;
-  const file = sandbox.docker.composeFile || COMPOSE_SANDBOX_FILE;
+  const { file, cwd, repoDir } = dockerComposeFileAndCwd();
   spawnSync(
     "docker",
     ["compose", "-f", file, "-p", sandbox.docker.composeProject, "down", "-v"],
-    { encoding: "utf8", timeout: 60_000 },
+    {
+      encoding: "utf8",
+      cwd,
+      env: { ...process.env, ALIBI_SANDBOX_REPO_DIR: repoDir },
+      timeout: 60_000,
+    },
   );
   sandbox.docker.status = "down";
 }
@@ -460,6 +520,77 @@ function renderK8sManifest(sandbox: Sandbox): string | null {
       "{{REDIS_IMAGE}}",
       process.env.ALIBI_K8S_REDIS_IMAGE || "redis:7-alpine",
     );
+}
+
+function waitTcpOpen(host: string, port: number, timeoutMs: number): boolean {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const ok = spawnSync(
+      "node",
+      [
+        "-e",
+        `const n=require('net');const s=n.connect(${port},${JSON.stringify(host)},()=>{s.end();process.exit(0)});s.on('error',()=>process.exit(1));setTimeout(()=>process.exit(1),800);`,
+      ],
+      { encoding: "utf8", timeout: 2_000 },
+    );
+    if (ok.status === 0) return true;
+    spawnSync("sleep", ["0.25"], { encoding: "utf8" });
+  }
+  return false;
+}
+
+/** Prefer host NodePort; if postgres is unreachable, fall back to kubectl port-forward. */
+function ensureK8sHostAccess(sandbox: Sandbox): void {
+  if (!sandbox.k8s?.endpoints?.postgres) return;
+  const [pgHost, pgPortStr] = sandbox.k8s.endpoints.postgres.split(":");
+  const pgPort = Number(pgPortStr);
+  // Quick TCP check is not enough on kind (docker-proxy accepts then resets). Probe with psql.
+  const probe = spawnSync(
+    "psql",
+    [
+      `postgres://alibi:alibi@${pgHost}:${pgPort}/alibi_sandbox`,
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-c",
+      "SELECT 1",
+    ],
+    { encoding: "utf8", timeout: 5_000 },
+  );
+  if (probe.status === 0) {
+    sandbox.k8s.status = "applied";
+    return;
+  }
+
+  // Port-forward onto free local ports (avoid kind extraPortMappings 30011–30113).
+  const slot = Number((sandbox.k8s.jobName.match(/k(\d+)$/) || [])[1] || "1");
+  const localPg = 15430 + slot;
+  const localRedis = 16430 + slot;
+  const child = spawn(
+    "kubectl",
+    [
+      "port-forward",
+      "-n",
+      sandbox.k8s.namespace,
+      `svc/${sandbox.k8s.jobName}`,
+      `${localPg}:5432`,
+      `${localRedis}:6379`,
+    ],
+    { detached: true, stdio: "ignore" },
+  );
+  child.unref();
+  if (child.pid) sandbox.k8s.portForwardPid = child.pid;
+  if (!waitTcpOpen("127.0.0.1", localPg, 8_000)) {
+    sandbox.k8s.status = "applied but port-forward failed";
+    return;
+  }
+  sandbox.sql.connectionString = `postgres://alibi:alibi@127.0.0.1:${localPg}/alibi_sandbox`;
+  sandbox.redis.url = `redis://127.0.0.1:${localRedis}/1`;
+  sandbox.k8s.endpoints = {
+    ...sandbox.k8s.endpoints,
+    postgres: `127.0.0.1:${localPg}`,
+    redis: `127.0.0.1:${localRedis}`,
+  };
+  sandbox.k8s.status = "applied+port-forward";
 }
 
 function tryK8sJobUp(sandbox: Sandbox): void {
@@ -493,20 +624,55 @@ function tryK8sJobUp(sandbox: Sandbox): void {
   } catch {
     /* ignore */
   }
+  const failClosed = process.env.ALIBI_K8S_FAIL_CLOSED === "1";
   if (result.status === 0) {
-    sandbox.k8s.status = "applied";
-    sandbox.status = "ready";
+    // Wait for Pod Ready so callers can use SQL/Redis bindings immediately.
+    const wait = spawnSync(
+      "kubectl",
+      [
+        "wait",
+        "--for=condition=Ready",
+        `pod/${sandbox.k8s.jobName}`,
+        "-n",
+        sandbox.k8s.namespace,
+        "--timeout=120s",
+      ],
+      { encoding: "utf8", timeout: 130_000 },
+    );
+    if (wait.status === 0) {
+      ensureK8sHostAccess(sandbox);
+      const usable =
+        sandbox.k8s.status === "applied" ||
+        sandbox.k8s.status === "applied+port-forward";
+      sandbox.status = usable ? "ready" : failClosed ? "error" : "ready";
+    } else {
+      const detail = (
+        wait.error?.message ||
+        (wait.stderr || wait.stdout || "").trim() ||
+        "pod not ready"
+      ).slice(0, 200);
+      sandbox.k8s.status = `applied but not ready: ${detail}`;
+      sandbox.status = failClosed ? "error" : "ready";
+    }
   } else {
     sandbox.k8s.status =
       result.error?.message ||
       (result.stderr || "").trim().slice(0, 200) ||
       "kubectl unavailable — logical sandbox only";
-    sandbox.status = "ready";
+    sandbox.status = failClosed ? "error" : "ready";
   }
 }
 
 function tryK8sJobDown(sandbox: Sandbox): void {
   if (!sandbox.k8s) return;
+  if (sandbox.k8s.portForwardPid) {
+    try {
+      process.kill(sandbox.k8s.portForwardPid, "SIGTERM");
+    } catch {
+      /* already gone */
+    }
+    sandbox.k8s.portForwardPid = undefined;
+  }
   for (const kind of ["pod", "svc"] as const) {
     spawnSync(
       "kubectl",
@@ -583,6 +749,11 @@ function tryBranchUp(sandbox: Sandbox): void {
           (result.stderr || result.stdout || "neon curl failed").slice(0, 160);
       }
     } else {
+      sandbox.branch.status = "neon credentials missing";
+      if (process.env.ALIBI_BRANCH_FAIL_CLOSED === "1") {
+        sandbox.status = "error";
+        return;
+      }
       sandbox.branch.status = "neon credentials missing — local fallback";
     }
     sandbox.branch.provider = "local";
@@ -762,6 +933,16 @@ export function checkoutSandbox(
 
   if (!sandbox) throw new Error("failed to allocate sandbox");
 
+  // Fail closed: do not promote errored provision (e.g. kubectl apply/wait) to checked_out.
+  if (sandbox.status === "error") {
+    const detail =
+      sandbox.k8s?.status ||
+      sandbox.branch?.status ||
+      sandbox.docker?.status ||
+      "sandbox provision failed";
+    throw new Error(detail);
+  }
+
   sandbox.status = "checked_out";
   sandbox.sessionId = opts.sessionId;
   sandbox.recorder = opts.recorder;
@@ -815,6 +996,15 @@ export async function checkoutSandboxAsync(
   }
   if (!sandbox) {
     sandbox = createSandbox(projectId, cfg.poolDataPlane);
+  }
+
+  if (sandbox.status === "error") {
+    const detail =
+      sandbox.k8s?.status ||
+      sandbox.branch?.status ||
+      sandbox.docker?.status ||
+      "sandbox provision failed";
+    throw new Error(detail);
   }
 
   sandbox.status = "checked_out";
@@ -1012,11 +1202,18 @@ export function startSessionWithSandbox(
   };
   db.sessions.set(session.id, session);
 
-  const sandbox = checkoutSandbox(projectId, {
-    isolationMode,
-    sessionId: session.id,
-    recorder: opts?.recorder,
-  });
+  let sandbox: Sandbox;
+  try {
+    sandbox = checkoutSandbox(projectId, {
+      isolationMode,
+      sessionId: session.id,
+      recorder: opts?.recorder,
+    });
+  } catch (err) {
+    db.sessions.delete(session.id);
+    persist();
+    throw err;
+  }
   session.sandboxId = sandbox.id;
   db.sessions.set(session.id, session);
   persist();
@@ -1052,12 +1249,19 @@ export async function startSessionWithSandboxAsync(
   };
   db.sessions.set(session.id, session);
 
-  const sandbox = await checkoutSandboxAsync(projectId, {
-    isolationMode,
-    sessionId: session.id,
-    recorder: opts?.recorder,
-    poolWaitMs: waitBudget,
-  });
+  let sandbox: Sandbox;
+  try {
+    sandbox = await checkoutSandboxAsync(projectId, {
+      isolationMode,
+      sessionId: session.id,
+      recorder: opts?.recorder,
+      poolWaitMs: waitBudget,
+    });
+  } catch (err) {
+    db.sessions.delete(session.id);
+    persist();
+    throw err;
+  }
   session.sandboxId = sandbox.id;
   db.sessions.set(session.id, session);
   persist();

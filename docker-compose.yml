@@ -54,15 +54,31 @@ services:
       ALIBI_REDIS_BASE_URL: redis://redis:6379/0
       ALIBI_POOL_SIZE: "4"
       ALIBI_POOL_DATA_PLANE: schema_prefix
-      # Sandbox compose (mode 4) reads the host checkout mounted at /repo.
+      # Sandbox compose (mode 4) + k8s manifests (mode 5) read the host checkout.
       # The CP process itself runs from /app so this bind-mount cannot hide dist/.
+      # ALIBI_HOST_REPO_DIR must be the absolute host path (daemon bind mounts).
+      ALIBI_HOST_REPO_DIR: ${ALIBI_HOST_REPO_DIR:-}
       ALIBI_SANDBOX_COMPOSE_FILE: /repo/docker-compose.sandbox.yml
+      ALIBI_K8S_MANIFEST_DIR: /repo/k8s/sandbox
+      ALIBI_K8S_NAMESPACE: ${ALIBI_K8S_NAMESPACE:-alibi-sandboxes}
+      # Mode 5: mount a kubeconfig and set KUBECONFIG (kind/minikube/remote).
+      KUBECONFIG: ${KUBECONFIG_IN_CONTAINER:-/kube/config}
+      # When 1, failed kubectl apply leaves sandbox status=error (no logical PASS).
+      ALIBI_K8S_FAIL_CLOSED: ${ALIBI_K8S_FAIL_CLOSED:-0}
+      ALIBI_BRANCH_TEMPLATE_DB: ${ALIBI_BRANCH_TEMPLATE_DB:-alibi_sandbox}
+      ALIBI_BRANCH_PROVIDER: ${ALIBI_BRANCH_PROVIDER:-local}
+      ALIBI_BRANCH_FAIL_CLOSED: ${ALIBI_BRANCH_FAIL_CLOSED:-0}
+      ALIBI_BRANCH_API_KEY: ${ALIBI_BRANCH_API_KEY:-${NEON_API_KEY:-}}
+      ALIBI_NEON_PROJECT_ID: ${ALIBI_NEON_PROJECT_ID:-}
     ports:
       - "4100:4100"
     volumes:
       - alibi_cp_data:/data
       - /var/run/docker.sock:/var/run/docker.sock
       - .:/repo:ro
+      # Same path inside CP as on the host so mode-4 compose bind mounts resolve.
+      - ${ALIBI_HOST_REPO_DIR:-.}:${ALIBI_HOST_REPO_DIR:-/repo}:ro
+      - ${KUBECONFIG_HOST:-${HOME}/.kube/config}:${KUBECONFIG_IN_CONTAINER:-/kube/config}:ro
     working_dir: /app
     depends_on:
       postgres:

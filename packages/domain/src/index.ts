@@ -250,6 +250,8 @@ export interface SandboxK8sBinding {
   podName?: string;
   manifestDir?: string;
   status?: string;
+  /** Background `kubectl port-forward` PID when NodePort is unreachable from the host. */
+  portForwardPid?: number;
   endpoints?: {
     postgres?: string;
     redis?: string;

@@ -4,6 +4,10 @@
 #
 # Ports injected by control-plane provisioner:
 #   ALIBI_SBX_PG_PORT, ALIBI_SBX_REDIS_PORT, ALIBI_SBX_APP_PORT
+#
+# ALIBI_SANDBOX_REPO_DIR must be an absolute path on the Docker *host* (the
+# daemon resolves bind mounts / build context there). When the control plane
+# runs in Compose, set ALIBI_HOST_REPO_DIR=$(pwd) so CP can pass it through.
 
 services:
   postgres:
@@ -15,7 +19,7 @@ services:
     ports:
       - "${ALIBI_SBX_PG_PORT:-55432}:5432"
     volumes:
-      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ${ALIBI_SANDBOX_REPO_DIR:-.}/docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U alibi -d alibi_sandbox"]
       interval: 3s
@@ -35,7 +39,7 @@ services:
 
   demo-coffee-py:
     build:
-      context: .
+      context: ${ALIBI_SANDBOX_REPO_DIR:-.}
       dockerfile: apps/demo-coffee-py/Dockerfile
     environment:
       DATABASE_URL: postgres://alibi:alibi@postgres:5432/alibi_sandbox
