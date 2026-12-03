@@ -9,6 +9,35 @@
   const crumbEl = document.getElementById("crumbs");
   const ctxEl = document.getElementById("project-ctx");
 
+  const DEMO_ACTORS = [
+    { name: "Junnu", apiKey: "junnu-key-demo" },
+    { name: "Laddu", apiKey: "laddu-key-demo" },
+    { name: "Viewer", apiKey: "viewer-key-demo" },
+  ];
+
+  /** @type {{ actor: string, apiKey: string }} */
+  let authState = loadAuth();
+  /** @type {string} */
+  let demoTargetUrl = "http://127.0.0.1:4200";
+
+  function loadAuth() {
+    try {
+      const raw = localStorage.getItem("alibi-auth");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.apiKey && parsed?.actor) return parsed;
+      }
+    } catch {
+      /* ignore */
+    }
+    return { actor: "Junnu", apiKey: "junnu-key-demo" };
+  }
+
+  function saveAuth(next) {
+    authState = next;
+    localStorage.setItem("alibi-auth", JSON.stringify(next));
+  }
+
   /** @type {{ sessionId: string | null, sandboxId: string | null, sandbox: any, poll: number | null, lastSteps: any[], suiteId: string | null, caseId: string | null, mode: 'new' | 'rerecord', recorder: string }} */
   const recordState = {
     sessionId: null,
@@ -19,7 +48,7 @@
     suiteId: null,
     caseId: null,
     mode: "new",
-    recorder: "ui",
+    recorder: "Junnu",
   };
 
   /** @type {Map<string, 'pending' | 'approved' | 'rejected'>} */
@@ -665,10 +694,16 @@
     return { pending, approved, rejected, total: keys.length };
   }
 
-  async function api(path, opts) {
-    const res = await fetch("/api" + path, opts);
+  async function api(path, opts = {}) {
+    const headers = new Headers(opts.headers || {});
+    if (authState.apiKey && !headers.has("x-alibi-api-key")) {
+      headers.set("x-alibi-api-key", authState.apiKey);
+    }
+    const res = await fetch("/api" + path, { ...opts, headers });
     if (!res.ok) throw new Error(await res.text());
-    return res.json();
+    if (res.status === 204) return null;
+    const text = await res.text();
+    return text ? JSON.parse(text) : null;
   }
 
   function qs() {
@@ -724,10 +759,41 @@
   }
 
   async function ensureProjectCtx() {
-    if (!ctxEl || ctxEl.dataset.ready) return;
+    if (!ctxEl) return;
     try {
-      const p = await api(`/projects/${PROJECT_ID}`);
-      ctxEl.innerHTML = `<span class="ctx-label">Project</span> <strong>${esc(p.name)}</strong> <span class="ctx-id">${esc(p.id)}</span>`;
+      const [p, cfg] = await Promise.all([
+        api(`/projects/${PROJECT_ID}`),
+        api("/config").catch(() => null),
+      ]);
+      if (cfg?.demoTargetUrl) demoTargetUrl = cfg.demoTargetUrl;
+      const actors = cfg?.demoActors?.length ? cfg.demoActors : DEMO_ACTORS;
+      ctxEl.innerHTML = `
+        <span class="ctx-label">Project</span>
+        <strong>${esc(p.name)}</strong>
+        <span class="ctx-id">${esc(p.id)}</span>
+        <label class="actor-pick">
+          <span class="ctx-label">As</span>
+          <select id="actor-select" aria-label="Demo actor">
+            ${actors
+              .map(
+                (a) =>
+                  `<option value="${esc(a.name)}" data-key="${esc(a.apiKey)}" ${
+                    a.name === authState.actor ? "selected" : ""
+                  }>${esc(a.name)}</option>`,
+              )
+              .join("")}
+          </select>
+        </label>`;
+      const select = document.getElementById("actor-select");
+      if (select) {
+        select.onchange = () => {
+          const opt = select.selectedOptions[0];
+          const actor = opt.value;
+          const apiKey = opt.getAttribute("data-key") || "";
+          saveAuth({ actor, apiKey });
+          recordState.recorder = actor;
+        };
+      }
       ctxEl.dataset.ready = "1";
     } catch {
       /* ignore */
@@ -961,7 +1027,7 @@
       return `<div class="empty-card quiet"><strong>Listening.</strong><p>Inbound APIs appear as inspectable steps with tables and diffs.</p></div>`;
     }
     if (status === "stopped") {
-      return `<div class="empty-card"><strong>Recording stopped.</strong><p>Save as a case when wired, or start again.</p></div>`;
+      return `<div class="empty-card"><strong>Recording stopped.</strong><p>Use <strong>Save as case</strong> in the sidebar, or start again.</p></div>`;
     }
     return `<div class="empty-card quiet"><strong>Author a case.</strong><p>Start recording to capture side-effect contracts.</p></div>`;
   }
@@ -1249,10 +1315,12 @@
           </div>
           <div class="btn-row stacked">
             <button type="button" class="btn btn-primary" data-approve-all-case>Queue approve all</button>
-            <a class="btn btn-ghost" data-link href="/runs?caseId=${esc(c.id)}">Run verify-live</a>
+            <button type="button" class="btn btn-ghost" id="run-verify-live" data-case-id="${esc(c.id)}">Run verify-live</button>
+            <a class="btn btn-ghost" data-link href="/runs?caseId=${esc(c.id)}">View runs</a>
             <a class="btn btn-ghost" data-link href="${esc(recordHref)}">Re-record · author</a>
           </div>
-          <p class="stub-note">Actions stage into the approval queue — Confirm applies (sessionStorage). Backend wiring TODO.</p>
+          <p class="stub-note" id="verify-live-status">Verify-live replays against ${esc(demoTargetUrl)} as ${esc(authState.actor)}.</p>
+          <p class="stub-note">Approve chips stage into the queue — Confirm applies (sessionStorage).</p>
           ${
             caseRuns.length
               ? `<div class="side-runs"><div class="label">Recent runs</div>
@@ -1281,6 +1349,30 @@
         </div>
       </section>`;
     bindApprovalClicks(appEl, c.id, c.steps || []);
+    const verifyBtn = document.getElementById("run-verify-live");
+    if (verifyBtn) {
+      verifyBtn.onclick = async () => {
+        const statusEl = document.getElementById("verify-live-status");
+        verifyBtn.disabled = true;
+        if (statusEl) statusEl.textContent = "Running verify-live…";
+        try {
+          const result = await api(`/projects/${PROJECT_ID}/verify-live`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              caseId: c.id,
+              targetBaseUrl: demoTargetUrl,
+            }),
+          });
+          const runId = result?.run?.id;
+          if (runId) go(`/runs/${runId}`);
+          else go(`/runs?caseId=${encodeURIComponent(c.id)}`);
+        } catch (err) {
+          if (statusEl) statusEl.textContent = `Verify-live failed: ${err.message || err}`;
+          verifyBtn.disabled = false;
+        }
+      };
+    }
   }
 
   async function renderBaseline() {
@@ -1339,8 +1431,10 @@
   function bindRecordControls() {
     const startBtn = document.getElementById("start");
     const stopBtn = document.getElementById("stop");
+    const saveBtn = document.getElementById("save-case");
     const statusEl = document.getElementById("rec-status");
     const timeline = document.getElementById("timeline");
+    recordState.recorder = authState.actor || "Junnu";
     const paint = (status, steps) => {
       statusEl.className = "status-chip" + (status === "recording" ? " recording" : "");
       statusEl.innerHTML = `<span class="dot"></span><span>${
@@ -1355,6 +1449,9 @@
       bindDiffTabs(timeline);
       startBtn.disabled = status === "recording";
       stopBtn.disabled = status !== "recording";
+      if (saveBtn) {
+        saveBtn.disabled = !recordState.sessionId || status === "recording";
+      }
     };
     const refresh = async () => {
       if (!recordState.sessionId) return;
@@ -1363,11 +1460,13 @@
       paint(data.status, recordState.lastSteps);
     };
     startBtn.onclick = async () => {
+      document.getElementById("sandbox-meta")?.remove();
       const payload = {
         suiteId: recordState.suiteId || undefined,
         isolationMode: "warm_pool",
-        recorder: recordState.recorder || "ui",
+        recorder: authState.actor || "Junnu",
       };
+      recordState.recorder = payload.recorder;
       const data = await api(`/projects/${PROJECT_ID}/sessions`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -1397,6 +1496,33 @@
       stopPoll();
       await refresh();
     };
+    if (saveBtn) {
+      saveBtn.onclick = async () => {
+        if (!recordState.sessionId) return;
+        const defaultName =
+          recordState.mode === "rerecord" ? "re-record" : `${authState.actor} checkout`;
+        const name = window.prompt("Case name", defaultName);
+        if (!name || !name.trim()) return;
+        saveBtn.disabled = true;
+        try {
+          const c = await api(`/sessions/${recordState.sessionId}/save-case`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              name: name.trim(),
+              suiteId: recordState.suiteId || undefined,
+              tags: ["ui"],
+            }),
+          });
+          stopPoll();
+          recordState.sessionId = null;
+          go(`/cases/${c.id}`);
+        } catch (err) {
+          saveBtn.disabled = false;
+          window.alert(`Save failed: ${err.message || err}`);
+        }
+      };
+    }
     if (recordState.sessionId) {
       api("/sessions/" + recordState.sessionId).then((data) => {
         paint(data.status, data.steps || []);
@@ -1452,12 +1578,13 @@
               ${suites.map((s) => `<option value="${esc(s.id)}" ${s.id === recordState.suiteId ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
             </select>
           </label>
+          <p class="stub-note" style="margin-top:0.4rem">Recording as <strong>${esc(authState.actor)}</strong> (change in the top bar).</p>
           <div id="rec-status" class="status-chip"><span class="dot"></span><span>Idle</span></div>
           <div class="btn-row" style="margin-top:0">
             <button class="btn btn-primary" id="start" type="button">Start</button>
             <button class="btn btn-ghost" id="stop" type="button" disabled>Stop</button>
           </div>
-          <button class="btn btn-ghost" type="button" disabled style="margin-top:0.55rem;width:100%">Save as case</button>
+          <button class="btn btn-ghost" id="save-case" type="button" disabled style="margin-top:0.55rem;width:100%">Save as case</button>
           <div class="browser-drive panel-inset" id="browser-drive">
             <div class="label">Browser drive</div>
             <p class="stub-note" style="margin-top:0">Capture UI actions into this session (alongside API steps).</p>
