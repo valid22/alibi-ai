@@ -14,7 +14,13 @@ Without that, Compose will not start — use **Option B** instead.
 
 You do **not** need a host `pnpm build` before Compose — the control-plane image builds and runs from `/app`, while `.:/repo` is only for isolation mode 4 sandbox compose.
 
-Isolation mode 4 (`docker_session`) also requires the Docker socket and the repo mount at `/repo`.
+Isolation mode extras:
+
+| Mode | Requirement |
+|------|-------------|
+| 4 (`docker_session`) | Docker socket + Compose plugin in the CP image, and `ALIBI_HOST_REPO_DIR=$(pwd) docker compose up` so sandbox bind mounts resolve on the host |
+| 5 (`k8s_job`) real provision | `kubectl` + a cluster (see `k8s/sandbox/README.md`); without them CP returns a logical binding unless `ALIBI_K8S_FAIL_CLOSED=1` |
+| 6 (`branch_db`) local TEMPLATE | `psql` in the CP image (Compose image includes it); prefer a frozen template via `ALIBI_BRANCH_TEMPLATE_DB`. Neon needs API creds |
 
 ## Option A — Docker Compose (recommended)
 

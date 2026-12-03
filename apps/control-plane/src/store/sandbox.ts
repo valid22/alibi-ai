@@ -63,13 +63,19 @@ const REDIS_BASE_URL =
   process.env.REDIS_URL ||
   "redis://127.0.0.1:6379/0";
 
+/** Prefer /repo mounts from Compose; fall back to monorepo-relative paths for local `pnpm dev`. */
+function resolveRepoPath(...parts: string[]): string {
+  const underRepo = path.join("/repo", ...parts);
+  if (fs.existsSync(underRepo)) return underRepo;
+  return path.resolve(process.cwd(), "../..", ...parts);
+}
+
 const COMPOSE_SANDBOX_FILE =
   process.env.ALIBI_SANDBOX_COMPOSE_FILE ||
-  path.resolve(process.cwd(), "../../docker-compose.sandbox.yml");
+  resolveRepoPath("docker-compose.sandbox.yml");
 
 const K8S_MANIFEST_DIR =
-  process.env.ALIBI_K8S_MANIFEST_DIR ||
-  path.resolve(process.cwd(), "../../k8s/sandbox");
+  process.env.ALIBI_K8S_MANIFEST_DIR || resolveRepoPath("k8s", "sandbox");
 
 const K8S_NAMESPACE = process.env.ALIBI_K8S_NAMESPACE || "alibi-sandboxes";
 
@@ -395,14 +401,37 @@ export function provisionSchema(schema: string): { ok: boolean; detail?: string 
   };
 }
 
+/** Host checkout path for mode-4 compose (daemon bind mounts / build context). */
+function hostRepoDir(): string | undefined {
+  const fromEnv = process.env.ALIBI_HOST_REPO_DIR?.trim();
+  if (fromEnv) return fromEnv;
+  return undefined;
+}
+
+function dockerComposeFileAndCwd(): { file: string; cwd?: string; repoDir: string } {
+  const host = hostRepoDir();
+  if (host) {
+    return {
+      file: path.join(host, "docker-compose.sandbox.yml"),
+      cwd: host,
+      repoDir: host,
+    };
+  }
+  const file = COMPOSE_SANDBOX_FILE;
+  const repoDir = path.dirname(file);
+  return { file, cwd: repoDir, repoDir };
+}
+
 function tryDockerComposeUp(sandbox: Sandbox): void {
   if (!sandbox.docker) return;
-  const file = sandbox.docker.composeFile || COMPOSE_SANDBOX_FILE;
+  const { file, cwd, repoDir } = dockerComposeFileAndCwd();
+  sandbox.docker.composeFile = file;
   const project = sandbox.docker.composeProject;
   const ep = sandbox.docker.endpoints;
   const env = {
     ...process.env,
     COMPOSE_PROJECT_NAME: project,
+    ALIBI_SANDBOX_REPO_DIR: repoDir,
     ALIBI_SBX_PG_PORT: String(ep?.postgres?.split(":")[1] ?? 5432),
     ALIBI_SBX_REDIS_PORT: String(ep?.redis?.split(":")[1] ?? 6379),
     ALIBI_SBX_APP_PORT: String(ep?.app?.match(/:(\d+)/)?.[1] ?? 4200),
@@ -410,27 +439,34 @@ function tryDockerComposeUp(sandbox: Sandbox): void {
   const result = spawnSync(
     "docker",
     ["compose", "-f", file, "-p", project, "up", "-d", "--build"],
-    { encoding: "utf8", env, timeout: 120_000 },
+    { encoding: "utf8", env, cwd, timeout: 180_000 },
   );
   if (result.status === 0) {
     sandbox.docker.status = "up";
     sandbox.status = "ready";
   } else {
-    sandbox.docker.status =
+    const detail = (
       result.error?.message ||
-      (result.stderr || "").trim().slice(0, 200) ||
-      "docker unavailable — logical sandbox only";
+      (result.stderr || result.stdout || "").trim() ||
+      "docker unavailable — logical sandbox only"
+    ).slice(-240);
+    sandbox.docker.status = detail;
     sandbox.status = "ready"; // still usable as logical binding when docker absent
   }
 }
 
 function tryDockerComposeDown(sandbox: Sandbox): void {
   if (!sandbox.docker) return;
-  const file = sandbox.docker.composeFile || COMPOSE_SANDBOX_FILE;
+  const { file, cwd, repoDir } = dockerComposeFileAndCwd();
   spawnSync(
     "docker",
     ["compose", "-f", file, "-p", sandbox.docker.composeProject, "down", "-v"],
-    { encoding: "utf8", timeout: 60_000 },
+    {
+      encoding: "utf8",
+      cwd,
+      env: { ...process.env, ALIBI_SANDBOX_REPO_DIR: repoDir },
+      timeout: 60_000,
+    },
   );
   sandbox.docker.status = "down";
 }
