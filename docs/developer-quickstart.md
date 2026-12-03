@@ -6,8 +6,18 @@ Shortest path: **Docker Compose** (Python demo + Postgres + Redis + control plan
 
 ## Prerequisites
 
-- Docker + Docker Compose, **or**
+- Docker + Docker Compose with working **bridge networking** between containers, **or**
 - Node 20+ / pnpm 9+, Python 3.10+, Postgres 16, Redis 7
+
+You do **not** need a host `pnpm build` before Compose — the control-plane image builds and runs from `/app`, while `.:/repo` is only for isolation mode 4 sandbox compose.
+
+### Environment-only limits (honest)
+
+| Situation | What to expect |
+|-----------|----------------|
+| No Docker installed / daemon not running | Compose cannot start; install Docker or use Option B |
+| Broken Docker bridge (rare cloud VMs: containers cannot TCP to each other) | Services may hang on startup; use host networking or Option B — not a product bug |
+| Isolation mode 4 (`docker_session`) | Needs Docker socket + the repo mount at `/repo` |
 
 ## Option A — Docker Compose (recommended)
 
@@ -48,6 +58,12 @@ Numbered what it does:
 ### 3. Inspect in the UI
 
 Open http://127.0.0.1:4100 — Junnu’s case timeline, run diffs, approve queue.
+
+UI tips (demo keys are seeded automatically):
+
+- Top bar **As** selector defaults to **Junnu** (`junnu-key-demo`); switch to Laddu to verify Junnu’s saved case.
+- On a case, **Run verify-live** posts to the API (target from `DEMO_TARGET_URL`, default `http://demo-coffee-py:4200` in Compose).
+- **Record** → Start → drive the coffee API → Stop → **Save as case** (owner follows the selected actor).
 
 ### Extra smokes
 

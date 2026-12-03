@@ -54,6 +54,8 @@ services:
       ALIBI_REDIS_BASE_URL: redis://redis:6379/0
       ALIBI_POOL_SIZE: "4"
       ALIBI_POOL_DATA_PLANE: schema_prefix
+      # Sandbox compose (mode 4) reads the host checkout mounted at /repo.
+      # The CP process itself runs from /app so this bind-mount cannot hide dist/.
       ALIBI_SANDBOX_COMPOSE_FILE: /repo/docker-compose.sandbox.yml
     ports:
       - "4100:4100"
@@ -61,6 +63,7 @@ services:
       - alibi_cp_data:/data
       - /var/run/docker.sock:/var/run/docker.sock
       - .:/repo:ro
+    working_dir: /app
     depends_on:
       postgres:
         condition: service_healthy

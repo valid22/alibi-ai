@@ -96,6 +96,22 @@ api.get("/health", (_req, res) => {
   res.json({ ok: true, service: "alibi-control-plane" });
 });
 
+/** UI/demo bootstrap — target URL the control plane uses for verify-live. */
+api.get("/config", (_req, res) => {
+  res.json({
+    projectId: "demo-coffee",
+    demoTargetUrl: (
+      process.env.DEMO_TARGET_URL ||
+      "http://127.0.0.1:4200"
+    ).replace(/\/$/, ""),
+    demoActors: [
+      { name: "Junnu", apiKey: "junnu-key-demo" },
+      { name: "Laddu", apiKey: "laddu-key-demo" },
+      { name: "Viewer", apiKey: "viewer-key-demo" },
+    ],
+  });
+});
+
 api.get("/whoami", (req, res) => {
   const actor = (req as AuthedRequest).alibiActor;
   if (!actor) {

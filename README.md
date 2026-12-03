@@ -68,7 +68,7 @@ What the script does, in order (as **Junnu**):
 4. **Saves a case** from Junnu’s session (now project-shared).
 5. Runs **verify-live** (control plane replays with `x-alibi-mode: verify`; SDK restores baseline, diffs, reports the run — Laddu could run this next).
 
-Open http://127.0.0.1:4100 to inspect Junnu’s case, step timeline, and run diffs.
+Open http://127.0.0.1:4100 to inspect Junnu’s case, step timeline, and run diffs. In the UI, pick **As Junnu** (default), open a case, and click **Run verify-live**; or use **Record** → Start → Stop → **Save as case**.
 
 Prove concurrent isolation (Junnu + Laddu each get a distinct `sandboxId`): `./scripts/smoke_junnu_laddu_sandboxes.sh`.  
 Isolation 5–6 smoke: `./scripts/smoke_isolation_56.sh`.

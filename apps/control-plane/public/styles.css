@@ -915,6 +915,23 @@ select {
   font-size: 0.72rem;
 }
 
+.project-ctx .actor-pick {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  margin-left: 0.35rem;
+}
+
+.project-ctx .actor-pick select {
+  font: inherit;
+  font-size: 0.82rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.15rem 0.4rem;
+}
+
 .crumb-bar {
   display: flex;
   flex-wrap: wrap;
