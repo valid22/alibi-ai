@@ -12,7 +12,7 @@ RUN pnpm install --frozen-lockfile \
  && pnpm --filter @alibi/control-plane deploy --prod /app
 
 FROM node:22-bookworm-slim
-# Mode 2/6 need psql; mode 4 needs Docker CLI + Compose plugin against the mounted socket.
+# Mode 2/6 need psql; mode 4 needs Docker CLI + Compose; mode 5 needs kubectl.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl postgresql-client \
  && curl -fsSL https://download.docker.com/linux/static/stable/x86_64/docker-27.5.1.tgz \
@@ -22,6 +22,9 @@ RUN apt-get update \
  && curl -fsSL https://github.com/docker/compose/releases/download/v2.32.4/docker-compose-linux-x86_64 \
     -o /usr/local/lib/docker/cli-plugins/docker-compose \
  && chmod +x /usr/local/lib/docker/cli-plugins/docker-compose \
+ && curl -fsSL -o /usr/local/bin/kubectl \
+      "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl" \
+ && chmod +x /usr/local/bin/kubectl \
  && rm -rf /tmp/docker /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app /app

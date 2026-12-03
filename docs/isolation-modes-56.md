@@ -36,12 +36,29 @@ Branchable Postgres plus a dedicated Redis key prefix (`alibi:br_<slot>:`).
 | `ALIBI_NEON_PROJECT_ID` | — | Neon project |
 | `ALIBI_NEON_PARENT_BRANCH` | `main` / template | Parent branch id/name |
 | `ALIBI_NEON_API_BASE` | Neon v2 API | Override for mocks |
+| `ALIBI_BRANCH_FAIL_CLOSED` | `0` | When `1` + `provider=neon`, missing creds → Session Start error (no local soft-PASS) |
+| `ALIBI_K8S_FAIL_CLOSED` | `0` | When `1`, failed kubectl apply/wait → Session Start error (no logical PASS) |
 
-**`local` (CI-friendly):** `CREATE DATABASE alibi_br_* TEMPLATE <template>` via `psql`,
-falling back to an empty DB when the template is busy/unavailable.
+**`local` (CI-friendly):** connects to the `postgres` maintenance DB, terminates
+other sessions on the template, then `CREATE DATABASE alibi_br_* TEMPLATE <template>`
+via `psql` (`branch.status=local:template`). If the template stays busy (common when
+the live demo holds `alibi_sandbox`), falls back to an empty DB
+(`branch.status=local:empty-fallback`).
 
-**`neon`:** `POST /projects/:id/branches`; soft-falls back to local when credentials
-or the API call fail so Session Start never hard-crashes in CI.
+Recommended under load: create a frozen template once and point
+`ALIBI_BRANCH_TEMPLATE_DB` at it:
+
+```bash
+psql "$ADMIN" -c "CREATE DATABASE alibi_branch_template TEMPLATE alibi_sandbox"
+psql "$ADMIN" -c "ALTER DATABASE alibi_branch_template WITH IS_TEMPLATE true ALLOW_CONNECTIONS false"
+export ALIBI_BRANCH_TEMPLATE_DB=alibi_branch_template
+```
+
+Session Stop runs `DROP DATABASE … WITH (FORCE)` (no retention).
+
+**`neon`:** `POST /projects/:id/branches`. Default soft-falls back to local when
+credentials/API fail (CI). Set `ALIBI_BRANCH_FAIL_CLOSED=1` to refuse Session Start
+instead of calling that a Neon success.
 
 ```bash
 export ALIBI_BRANCH_PROVIDER=local
