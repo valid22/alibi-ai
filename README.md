@@ -40,6 +40,8 @@ Full narrative: [docs/use-cases.md](./docs/use-cases.md).
 
 ### 1. Start the stack
 
+Requires Docker installed and running, with networking that lets Compose services reach each other (normal Docker Desktop / Linux). Full requirements: [docs/developer-quickstart.md](./docs/developer-quickstart.md).
+
 ```bash
 git clone https://github.com/valid22/alibi-ai.git
 cd alibi-ai

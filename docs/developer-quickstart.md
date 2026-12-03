@@ -6,18 +6,18 @@ Shortest path: **Docker Compose** (Python demo + Postgres + Redis + control plan
 
 ## Prerequisites
 
-- Docker + Docker Compose with working **bridge networking** between containers, **or**
-- Node 20+ / pnpm 9+, Python 3.10+, Postgres 16, Redis 7
+**Compose (Option A)** requires:
+
+- Docker installed and the daemon running
+- Docker networking that lets containers reach each other (normal Docker Desktop / Linux bridge)
+
+Without those, Compose will not start cleanly — use **Option B** instead.
+
+**Option B** requires Node 20+ / pnpm 9+, Python 3.10+, Postgres 16, and Redis 7.
 
 You do **not** need a host `pnpm build` before Compose — the control-plane image builds and runs from `/app`, while `.:/repo` is only for isolation mode 4 sandbox compose.
 
-### Environment-only limits (honest)
-
-| Situation | What to expect |
-|-----------|----------------|
-| No Docker installed / daemon not running | Compose cannot start; install Docker or use Option B |
-| Broken Docker bridge (rare cloud VMs: containers cannot TCP to each other) | Services may hang on startup; use host networking or Option B — not a product bug |
-| Isolation mode 4 (`docker_session`) | Needs Docker socket + the repo mount at `/repo` |
+Isolation mode 4 (`docker_session`) also requires the Docker socket and the repo mount at `/repo`.
 
 ## Option A — Docker Compose (recommended)
 
