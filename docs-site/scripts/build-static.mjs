@@ -2,9 +2,8 @@
 /**
  * Static docs mirror with Mintlify-like chrome (tabs, Ctrl+K search, cards).
  *
- * Preferred production host is Mintlify Free (see guides/deploy.mdx). This
- * builder keeps GitHub Pages / alibi.itsdote.tech usable until DNS points at
- * Mintlify (cname.mintlify.builders).
+ * Preferred production host is Mintlify Free. This builder keeps GitHub Pages /
+ * alibi.itsdote.tech usable until DNS points at Mintlify (cname.mintlify.builders).
  *
  * Dual mounts without redirect loops:
  * - Project Pages: https://valid22.github.io/alibi-ai/
@@ -108,7 +107,6 @@ function pageLabel(page) {
     "examples/isolation-modes": "Isolation modes",
     "guides/architecture": "Architecture",
     "guides/sdk-overview": "SDK overview",
-    "guides/deploy": "Deploy the docs",
     "api/overview": "API overview",
     "api/swagger": "OpenAPI playground",
   };
@@ -505,7 +503,6 @@ function layout({ title, description, content, fromSlug, activeSlug }) {
   <div class="shell">
     <aside>${nav}</aside>
     <main>
-      <p class="host-note">Prefer Mintlify hosting for full search &amp; API playground polish — see <a href="${hrefBetween(fromSlug, "guides/deploy")}">Deploy the docs</a>.</p>
       ${content}
     </main>
   </div>

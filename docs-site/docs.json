@@ -39,8 +39,7 @@
             "group": "Guides",
             "pages": [
               "guides/architecture",
-              "guides/sdk-overview",
-              "guides/deploy"
+              "guides/sdk-overview"
             ]
           }
         ]

@@ -23,8 +23,4 @@ Inventory mirrors `apps/control-plane/src/api/routes.ts` (57 operations). Do not
 
 ## Hosting
 
-See [Deploy the docs](./guides/deploy.mdx):
-
-1. Connect `valid22/alibi-ai` + subdirectory `/docs-site` in the Mintlify dashboard (Free plan).
-2. Custom domain `alibi.itsdote.tech` → CNAME `cname.mintlify.builders` after TXT verification.
-3. Until then, Pages keeps serving the improved static build from `.github/workflows/docs-pages.yml`.
+Mintlify Free is preferred; GitHub Pages (`.github/workflows/docs-pages.yml`) remains the static fallback until DNS points at Mintlify.

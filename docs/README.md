@@ -2,7 +2,7 @@
 
 Stable entry points for humans and LLMs. Start with the short “what is Alibi” blurb in the root [README](../README.md) or [llms.txt](../llms.txt).
 
-**Published docs site (Mintlify):** [docs-site/](../docs-site/) — local preview `cd docs-site && npx mint@latest dev`. Prefer Mintlify Free hosting at `https://alibi.itsdote.tech/` (see [deploy guide](../docs-site/guides/deploy.mdx)); GitHub Pages is a Mintlify-like static fallback.
+**Published docs site (Mintlify):** [docs-site/](../docs-site/) — local preview `cd docs-site && npx mint@latest dev`. Prefer Mintlify Free hosting at `https://alibi.itsdote.tech/`; GitHub Pages is a Mintlify-like static fallback.
 
 | Doc | Contents |
 |-----|----------|
