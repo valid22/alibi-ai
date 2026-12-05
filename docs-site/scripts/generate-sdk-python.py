@@ -204,12 +204,13 @@ def render_module(mod: str, title: str) -> str:
     if mod == "__init__":
         lines.extend(
             [
-                "Reference for the **Python** Alibi SDK (`alibi-sdk`). Generated from",
-                "`python/alibi_sdk/alibi_sdk` source (signatures + docstrings).",
+                "Alibi is **SDK-first**. This is the **primary** integration surface (extend,",
+                "customize, integrate). Generated from `python/alibi_sdk/alibi_sdk` (signatures +",
+                "docstrings).",
                 "",
-                "The HTTP surface these clients call is defined by the **control-plane TypeScript**",
-                "routes (`apps/control-plane/src/api/routes.ts`) and published as OpenAPI — not by",
-                "the Node SDK. Python and Node SDKs are middleware/clients that **consume** that API.",
+                "Control-plane [OpenAPI](/api/overview) is the HTTP contract **underneath** — not the",
+                "preferred starting point. Routes live in TypeScript",
+                "(`apps/control-plane/src/api/routes.ts`); this SDK **consumes** that API.",
                 "",
                 "## Install",
                 "",

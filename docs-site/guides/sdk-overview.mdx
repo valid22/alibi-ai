@@ -36,10 +36,13 @@ Install: monorepo-local only for now.
 | Offline queue | Queueable writes buffer when CP is down; flush on recovery |
 | Idempotent stop/release | Double-stop and double-release are safe |
 
-## Language guides
+## Language guides (SDK-first)
 
-- [Python SDK reference](/sdk/python) — generated from source (API Reference tab)
-- [Node SDK reference](/sdk/node) — generated from source (API Reference tab)
-- [Python example](/examples/sdk-python) · [Node example](/examples/sdk-node)
+Alibi is **SDK-first**: extend, customize, and integrate through the language SDKs. Control-plane OpenAPI is the HTTP contract underneath — not the preferred starting point.
+
+1. [Python SDK reference](/sdk/python) — primary / reference implementation  
+2. [Node SDK reference](/sdk/node) — Express parity  
+
+Examples: [Python](/examples/sdk-python) · [Node](/examples/sdk-node)
 
 Both SDKs **consume** the control-plane HTTP API (TypeScript routes → OpenAPI). They are not an alternate HTTP source of truth.

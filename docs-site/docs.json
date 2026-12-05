@@ -52,10 +52,6 @@
             "pages": ["api/overview"]
           },
           {
-            "group": "Control plane",
-            "openapi": "openapi/control-plane.yaml"
-          },
-          {
             "group": "Python SDK",
             "pages": [
               "sdk/python/index",
@@ -88,6 +84,10 @@
               "sdk/node/observability",
               "sdk/node/redaction"
             ]
+          },
+          {
+            "group": "Control plane",
+            "openapi": "openapi/control-plane.yaml"
           }
         ]
       }

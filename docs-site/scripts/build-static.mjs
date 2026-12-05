@@ -612,7 +612,7 @@ function buildSwagger() {
     content: `
       <h1>Control plane OpenAPI</h1>
       <p>Interactive reference for all <strong>57</strong> routes under <code>/api</code>. Spec: <a href="${yamlHref}">control-plane.yaml</a>.</p>
-      <p class="host-note">On Mintlify hosting, endpoints also render as native API Reference pages from the same OpenAPI file.</p>
+      <p class="host-note">Prefer the <a href="${hrefBetween(fromSlug, "sdk/python")}">Python</a> or <a href="${hrefBetween(fromSlug, "sdk/node")}">Node</a> SDK for integration; this OpenAPI page is the HTTP contract underneath.</p>
       <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css" />
       <div id="swagger-ui"></div>
       <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>

@@ -3,13 +3,13 @@ title: "Node SDK"
 description: "Reference for @alibi/sdk-node — generated from packages/sdk-node/src."
 ---
 
-Reference for the **Node** Alibi SDK (`@alibi/sdk-node`). Generated from
+Alibi is **SDK-first**. After the [Python SDK](/sdk/python), this is the Express
+parity surface for the same workflow (extend, customize, integrate). Generated from
 `packages/sdk-node/src` (signatures + JSDoc).
 
-The HTTP surface these clients call is defined by the **control-plane TypeScript**
-routes (`apps/control-plane/src/api/routes.ts`) and published as OpenAPI. The Node
-SDK is **not** the HTTP source of truth — it mirrors the Python middleware and
-**consumes** that control-plane API.
+Control-plane [OpenAPI](/api/overview) is the HTTP contract **underneath** — not the
+preferred starting point. This SDK mirrors Python middleware and **consumes** the
+control-plane TypeScript routes (`apps/control-plane/src/api/routes.ts`).
 
 ## Install
 
