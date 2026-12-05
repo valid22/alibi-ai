@@ -2,7 +2,7 @@
 
 Stable entry points for humans and LLMs. Start with the short “what is Alibi” blurb in the root [README](../README.md) or [llms.txt](../llms.txt).
 
-**Published docs site (Mintlify):** [docs-site/](../docs-site/) — local preview `cd docs-site && npx mint@latest dev`. GitHub Pages: `https://valid22.github.io/alibi-ai/` · custom domain `https://alibi.itsdote.tech/` (DNS + Pages settings; see [deploy guide](../docs-site/guides/deploy.mdx)).
+**Published docs site (Mintlify):** [docs-site/](../docs-site/) — local preview `cd docs-site && npx mint@latest dev`. Prefer Mintlify Free hosting at `https://alibi.itsdote.tech/` (see [deploy guide](../docs-site/guides/deploy.mdx)); GitHub Pages is a Mintlify-like static fallback.
 
 | Doc | Contents |
 |-----|----------|

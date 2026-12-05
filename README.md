@@ -267,7 +267,7 @@ Locked product decisions: [docs/architecture-mvp.md](./docs/architecture-mvp.md)
 ## Documentation
 
 **Site (Mintlify):** [`docs-site/`](./docs-site/) — preview with `cd docs-site && npx mint@latest dev`.  
-Published mirror (GitHub Pages): [valid22.github.io/alibi-ai](https://valid22.github.io/alibi-ai/) · custom domain [alibi.itsdote.tech](https://alibi.itsdote.tech/) (DNS + Pages custom domain; see [`docs-site/guides/deploy.mdx`](./docs-site/guides/deploy.mdx)).
+Preferred host: Mintlify Free at [alibi.itsdote.tech](https://alibi.itsdote.tech/) (dashboard + DNS to `cname.mintlify.builders`; see [`docs-site/guides/deploy.mdx`](./docs-site/guides/deploy.mdx)). GitHub Pages remains a Mintlify-like static fallback at [valid22.github.io/alibi-ai](https://valid22.github.io/alibi-ai/).
 
 | Doc | Contents |
 |-----|----------|
