@@ -2,9 +2,8 @@
 /**
  * Static docs mirror with Mintlify-like chrome (tabs, Ctrl+K search, cards).
  *
- * Preferred production host is Mintlify Free (see guides/deploy.mdx). This
- * builder keeps GitHub Pages / alibi.itsdote.tech usable until DNS points at
- * Mintlify (cname.mintlify.builders).
+ * Preferred production host is Mintlify Free. This builder keeps GitHub Pages /
+ * alibi.itsdote.tech usable until DNS points at Mintlify (cname.mintlify.builders).
  *
  * Dual mounts without redirect loops:
  * - Project Pages: https://valid22.github.io/alibi-ai/
@@ -108,16 +107,44 @@ function pageLabel(page) {
     "examples/isolation-modes": "Isolation modes",
     "guides/architecture": "Architecture",
     "guides/sdk-overview": "SDK overview",
-    "guides/deploy": "Deploy the docs",
     "api/overview": "API overview",
     "api/swagger": "OpenAPI playground",
+    "sdk/python/index": "Python SDK",
+    "sdk/python/core": "Python · core",
+    "sdk/python/client": "Python · client",
+    "sdk/python/context": "Python · context",
+    "sdk/python/plugin": "Python · plugin",
+    "sdk/python/sandbox": "Python · sandbox",
+    "sdk/python/backoff": "Python · backoff",
+    "sdk/python/offline_queue": "Python · offline queue",
+    "sdk/python/observability": "Python · observability",
+    "sdk/python/redaction": "Python · redaction",
+    "sdk/python/plugins": "Python · plugins",
+    "sdk/python/plugins/sql": "Python · Postgres",
+    "sdk/python/plugins/redis_plugin": "Python · Redis",
+    "sdk/python/plugins/sqlalchemy_plugin": "Python · SQLAlchemy",
+    "sdk/python/plugins/kafka_plugin": "Python · Kafka",
+    "sdk/python/plugins/s3_plugin": "Python · S3",
+    "sdk/python/plugins/queue_plugin": "Python · queue",
+    "sdk/node/index": "Node SDK",
+    "sdk/node/core": "Node · core",
+    "sdk/node/client": "Node · client",
+    "sdk/node/backoff": "Node · backoff",
+    "sdk/node/offline-queue": "Node · offline queue",
+    "sdk/node/observability": "Node · observability",
+    "sdk/node/redaction": "Node · redaction",
   };
   return map[page] || page.split("/").pop();
 }
 
 function tabForSlug(slug) {
   if (!slug || slug === "index") return TAB_GUIDES;
-  if (slug.startsWith("api/") || slug === "api/overview" || slug === "api/swagger") {
+  if (
+    slug.startsWith("api/") ||
+    slug === "api/overview" ||
+    slug === "api/swagger" ||
+    slug.startsWith("sdk/")
+  ) {
     return TAB_API;
   }
   return TAB_GUIDES;
@@ -505,7 +532,6 @@ function layout({ title, description, content, fromSlug, activeSlug }) {
   <div class="shell">
     <aside>${nav}</aside>
     <main>
-      <p class="host-note">Prefer Mintlify hosting for full search &amp; API playground polish — see <a href="${hrefBetween(fromSlug, "guides/deploy")}">Deploy the docs</a>.</p>
       ${content}
     </main>
   </div>
@@ -586,7 +612,7 @@ function buildSwagger() {
     content: `
       <h1>Control plane OpenAPI</h1>
       <p>Interactive reference for all <strong>57</strong> routes under <code>/api</code>. Spec: <a href="${yamlHref}">control-plane.yaml</a>.</p>
-      <p class="host-note">On Mintlify hosting, endpoints also render as native API Reference pages from the same OpenAPI file.</p>
+      <p class="host-note">Prefer the <a href="${hrefBetween(fromSlug, "sdk/python")}">Python</a> or <a href="${hrefBetween(fromSlug, "sdk/node")}">Node</a> SDK for integration; this OpenAPI page is the HTTP contract underneath.</p>
       <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css" />
       <div id="swagger-ui"></div>
       <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>

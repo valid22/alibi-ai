@@ -1,0 +1,70 @@
+---
+title: "alibi_sdk.redaction"
+description: "Secret / PII redaction — generated from python/alibi_sdk source."
+---
+
+Secret / PII redaction for bodies, SQL, and observation payloads.
+
+_Source:_ [`python/alibi_sdk/alibi_sdk/redaction.py`](https://github.com/valid22/alibi-ai/blob/main/python/alibi_sdk/alibi_sdk/redaction.py)
+
+## `DEFAULT_PII_PATHS`
+
+Module-level export.
+
+## `REDACTED`
+
+Module-level export.
+
+### `redact_sql`
+
+```python
+def redact_sql(sql: str) -> str
+```
+
+Mask sensitive literals in SQL text.
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `sql` | `str` |
+
+**Returns**
+
+`str`
+
+### `redact_value`
+
+```python
+def redact_value(value: Any, extra_paths: Optional[Iterable[str]] = None, path: str = '') -> Any
+```
+
+Recursively redact secrets/PII from JSON-ish structures.
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `value` | `Any` |
+| `extra_paths` | `Optional[Iterable[str]]` |
+| `path` | `str` |
+
+**Returns**
+
+`Any`
+
+### `redact_headers`
+
+```python
+def redact_headers(headers: dict[str, str]) -> dict[str, str]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `headers` | `dict[str, str]` |
+
+**Returns**
+
+`dict[str, str]`

@@ -16,13 +16,15 @@ Alibi is **not** a Postman clone, **not** mock-replay of your database, and **no
   <Card title="Quick Start" icon="rocket" href="/getting-started/quickstart">
     Clone, compose up, first Record/Verify as Junnu.
   </Card>
-  <Card title="Examples" icon="flask" href="/examples/coffee-demo">
-    Coffee demo, Python SDK, Node parity, isolation.
+  <Card title="Python SDK" icon="code" href="/sdk/python">
+    Primary integration surface — middleware, plugins, control-plane client.
   </Card>
-  <Card title="API Reference" icon="code" href="/api/overview">
-    Full control-plane HTTP API from the shipped routes.
+  <Card title="Node SDK" icon="code" href="/sdk/node">
+    Express parity for the same SDK-first workflow.
   </Card>
 </Columns>
+
+See also: [Examples](/examples/coffee-demo) · [API overview](/api/overview) (OpenAPI is the HTTP contract under the SDKs).
 
 ## Why mocks alone fail
 
@@ -37,4 +39,4 @@ With **Alibi**, Junnu’s journey becomes a saved **case** pinned to a **baselin
 
 ## Status
 
-Early alpha. Core verify-live loop ships; packages are not on npm/PyPI yet. Python is the reference SDK; Node mirrors for parity.
+Early alpha. Core verify-live loop ships; packages are not on npm/PyPI yet. **SDK-first:** start with the Python SDK, then Node for Express parity. OpenAPI documents the HTTP contract underneath.

@@ -1,0 +1,136 @@
+---
+title: "alibi_sdk.sandbox"
+description: "Sandbox binding — generated from python/alibi_sdk source."
+---
+
+Sandbox binding — isolation modes 1–6.
+
+_Source:_ [`python/alibi_sdk/alibi_sdk/sandbox.py`](https://github.com/valid22/alibi-ai/blob/main/python/alibi_sdk/alibi_sdk/sandbox.py)
+
+## `SandboxBinding`
+
+Resolved data-plane binding for the current request/session.
+
+**Attributes**
+
+| Name | Type |
+|------|------|
+| `id` | `str` |
+| `project_id` | `str` |
+| `mode` | `str` |
+| `data_plane` | `str` |
+| `sql_schema` | `str` |
+| `sql_database` | `Optional[str]` |
+| `sql_connection_string` | `Optional[str]` |
+| `redis_prefix` | `str` |
+| `redis_db` | `int` |
+| `redis_url` | `Optional[str]` |
+| `docker` | `Optional[dict[str, Any]]` |
+| `k8s` | `Optional[dict[str, Any]]` |
+| `branch` | `Optional[dict[str, Any]]` |
+| `recorder` | `Optional[str]` |
+| `extras` | `dict[str, Any]` |
+
+#### `from_api`
+
+```python
+def from_api(cls, payload: dict[str, Any]) -> 'SandboxBinding'
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `cls` | `—` |
+| `payload` | `dict[str, Any]` |
+
+**Returns**
+
+`'SandboxBinding'`
+
+### `get_sandbox_binding`
+
+```python
+def get_sandbox_binding() -> Optional[SandboxBinding]
+```
+
+**Returns**
+
+`Optional[SandboxBinding]`
+
+### `set_sandbox_binding`
+
+```python
+def set_sandbox_binding(binding: Optional[SandboxBinding]) -> Any
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `binding` | `Optional[SandboxBinding]` |
+
+**Returns**
+
+`Any`
+
+### `reset_sandbox_binding`
+
+```python
+def reset_sandbox_binding(token: Any) -> None
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `token` | `Any` |
+
+**Returns**
+
+`None`
+
+## `SandboxSafetyError`
+
+Raised when fail-closed sandbox safety checks fail.
+
+**Bases:** `RuntimeError`
+
+### `require_pinned_binding`
+
+```python
+def require_pinned_binding(expected_id: Optional[str] = None) -> SandboxBinding
+```
+
+Fail-closed: a sandbox binding must be active and optionally match expected_id.
+
+Prevents pooled connections from serving unmarked / cross-sandbox traffic.
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `expected_id` | `Optional[str]` |
+
+**Returns**
+
+`SandboxBinding`
+
+### `connection_pin_key`
+
+```python
+def connection_pin_key(binding: Optional[SandboxBinding], kind: str) -> str
+```
+
+Cache key that includes schema/DB so pooled clients cannot leak across sandboxes.
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `binding` | `Optional[SandboxBinding]` |
+| `kind` | `str` |
+
+**Returns**
+
+`str`

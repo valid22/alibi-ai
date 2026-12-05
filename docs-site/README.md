@@ -13,18 +13,15 @@ npx mint@latest validate
 npx mint@latest dev
 ```
 
-## OpenAPI
+## OpenAPI + SDK reference
 
 ```bash
-node scripts/generate-openapi.mjs
+npm run openapi    # from apps/control-plane/src/api/routes.ts (HTTP source of truth)
+npm run sdk-ref    # Python AST + Node TypeScript AST → sdk/python, sdk/node
 ```
 
-Inventory mirrors `apps/control-plane/src/api/routes.ts` (57 operations). Do not invent endpoints.
+OpenAPI inventory mirrors control-plane **TypeScript** routes (57 operations). SDKs consume that HTTP API; they are not an alternate contract. Do not invent endpoints.
 
 ## Hosting
 
-See [Deploy the docs](./guides/deploy.mdx):
-
-1. Connect `valid22/alibi-ai` + subdirectory `/docs-site` in the Mintlify dashboard (Free plan).
-2. Custom domain `alibi.itsdote.tech` → CNAME `cname.mintlify.builders` after TXT verification.
-3. Until then, Pages keeps serving the improved static build from `.github/workflows/docs-pages.yml`.
+Mintlify Free is preferred; GitHub Pages (`.github/workflows/docs-pages.yml`) remains the static fallback until DNS points at Mintlify.

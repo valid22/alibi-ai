@@ -1,11 +1,40 @@
 ---
 title: "API overview"
-description: "Control-plane HTTP API mounted at /api — auth, conventions, and how the OpenAPI pages are generated."
+description: "SDK-first integration — Python then Node — with control-plane OpenAPI as the HTTP contract underneath."
 ---
 
-Base URL (local): `http://127.0.0.1:4100/api`
+**Start with the SDKs.** Alibi is SDK-first: extend, customize, and integrate through the language SDKs. Prefer:
 
-The interactive reference in this tab is generated from [`openapi/control-plane.yaml`](https://github.com/valid22/alibi-ai/blob/main/docs-site/openapi/control-plane.yaml), derived from `apps/control-plane/src/api/routes.ts` (**57** operations — no invented endpoints).
+1. [Python SDK reference](/sdk/python) — primary / reference implementation  
+2. [Node SDK reference](/sdk/node) — Express parity  
+
+Wire middleware + plugins into your app; use control-plane HTTP only when you need raw routes, CI hooks, or non-SDK clients.
+
+## What’s in this tab
+
+| Section | Role |
+|---------|------|
+| [Python SDK](/sdk/python) | **Preferred start** — generated from `python/alibi_sdk` |
+| [Node SDK](/sdk/node) | Same product surface for Express — generated from `packages/sdk-node` |
+| Control plane OpenAPI | HTTP contract **underneath** the SDKs (not the preferred starting point) |
+
+## HTTP contract (underneath)
+
+The control-plane **TypeScript** route table is the source of truth for HTTP:
+
+[`apps/control-plane/src/api/routes.ts`](https://github.com/valid22/alibi-ai/blob/main/apps/control-plane/src/api/routes.ts)
+
+OpenAPI (`docs-site/openapi/control-plane.yaml`) is **generated** from that inventory (**57** operations — no invented endpoints). Regenerate with `cd docs-site && npm run openapi`.
+
+This is **not** “Node over Python.” The control plane happens to be TypeScript; that does not demote the Python SDK. Language SDKs **consume** the HTTP API — they do not redefine it.
+
+| Layer | Role |
+|-------|------|
+| [Python SDK](/sdk/python) / [Node SDK](/sdk/node) | Primary integration surface (extend / customize / integrate) |
+| Control-plane TypeScript routes | Source of truth for HTTP paths, methods, and behavior |
+| OpenAPI (Control plane group) | Machine-readable view of those routes |
+
+Base URL (local): `http://127.0.0.1:4100/api`
 
 ## Authentication
 
@@ -27,7 +56,7 @@ Seeded demo keys: `junnu-key-demo`, `laddu-key-demo`, `viewer-key-demo`.
 - Cases, baselines, and runs are **project-shared** after save.
 - Approve requires an actor role listed in project policy (`approveRoles`).
 
-## SDK-facing happy path
+## Raw HTTP happy path (when not using an SDK)
 
 ```bash
 # 1. Start session (Junnu)
@@ -48,9 +77,3 @@ curl -s -X POST http://127.0.0.1:4100/api/projects/demo-coffee/verify-live \
   -H 'content-type: application/json' -H 'x-alibi-api-key: laddu-key-demo' \
   -d '{"caseId":"CASE_ID","targetBaseUrl":"http://127.0.0.1:4200"}'
 ```
-
-## Tag groups
-
-Open the **API Reference** tab for generated pages grouped by:
-
-System · Auth · Projects · Baselines · Policy · Cases · Sandboxes · Sessions · Runs · Verify · CI · Hosted environments

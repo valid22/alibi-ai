@@ -1,0 +1,172 @@
+---
+title: "alibi_sdk.offline_queue"
+description: "Offline queue — generated from python/alibi_sdk source."
+---
+
+Offline control-plane queue — buffer uploads when CP is unreachable.
+
+_Source:_ [`python/alibi_sdk/alibi_sdk/offline_queue.py`](https://github.com/valid22/alibi-ai/blob/main/python/alibi_sdk/alibi_sdk/offline_queue.py)
+
+## `QueuedRequest`
+
+**Attributes**
+
+| Name | Type |
+|------|------|
+| `id` | `str` |
+| `method` | `str` |
+| `path` | `str` |
+| `json_body` | `Any` |
+| `enqueued_at` | `float` |
+| `attempts` | `int` |
+| `last_error` | `Optional[str]` |
+
+#### `to_dict`
+
+```python
+def to_dict() -> dict[str, Any]
+```
+
+**Returns**
+
+`dict[str, Any]`
+
+#### `from_dict`
+
+```python
+def from_dict(cls, data: dict[str, Any]) -> 'QueuedRequest'
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `cls` | `—` |
+| `data` | `dict[str, Any]` |
+
+**Returns**
+
+`'QueuedRequest'`
+
+## `FlushResult`
+
+**Attributes**
+
+| Name | Type |
+|------|------|
+| `flushed` | `int` |
+| `remaining` | `int` |
+| `errors` | `list[str]` |
+
+## `OfflineQueue`
+
+FIFO queue of CP write operations.
+
+Optional disk persistence via ``path`` / ALIBI_OFFLINE_QUEUE_PATH so
+buffered steps survive process restart.
+
+#### `__init__`
+
+```python
+def __init__(path: Optional[str] = None, max_size: Optional[int] = None) -> None
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `path` | `Optional[str]` |
+| `max_size` | `Optional[int]` |
+
+**Returns**
+
+`None`
+
+#### `snapshot`
+
+```python
+def snapshot() -> list[QueuedRequest]
+```
+
+**Returns**
+
+`list[QueuedRequest]`
+
+#### `clear`
+
+```python
+def clear() -> None
+```
+
+**Returns**
+
+`None`
+
+#### `enqueue`
+
+```python
+def enqueue(method: str, path: str, json_body: Any = None) -> QueuedRequest
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `method` | `str` |
+| `path` | `str` |
+| `json_body` | `Any` |
+
+**Returns**
+
+`QueuedRequest`
+
+#### `flush`
+
+```python
+async def flush(send: Callable[[str, str, Any], Awaitable[Any]], max_items: Optional[int] = None) -> FlushResult
+```
+
+Drain the queue FIFO via ``send(method, path, json_body)``.
+
+Stops on first failure so ordering of step uploads is preserved.
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `send` | `Callable[[str, str, Any], Awaitable[Any]]` |
+| `max_items` | `Optional[int]` |
+
+**Returns**
+
+`FlushResult`
+
+### `get_offline_queue`
+
+```python
+def get_offline_queue() -> OfflineQueue
+```
+
+**Returns**
+
+`OfflineQueue`
+
+### `reset_offline_queue_for_tests`
+
+```python
+def reset_offline_queue_for_tests() -> None
+```
+
+**Returns**
+
+`None`
+
+### `offline_queue_enabled`
+
+```python
+def offline_queue_enabled() -> bool
+```
+
+**Returns**
+
+`bool`

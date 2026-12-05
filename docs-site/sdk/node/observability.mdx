@@ -1,0 +1,157 @@
+---
+title: "@alibi/sdk-node/observability"
+description: "Metrics & spans — generated from packages/sdk-node/src/observability.ts."
+---
+
+Structured spans + metrics for the Alibi SDK (record latency, restore, pool wait).
+
+_Source:_ [`packages/sdk-node/src/observability.ts`](https://github.com/valid22/alibi-ai/blob/main/packages/sdk-node/src/observability.ts)
+
+## `MetricSample`
+
+| Property | Type |
+|----------|------|
+| `name` | `string` |
+| `value` | `number` |
+| `unit` | `string` |
+| `labels` | `Record<string, string>` |
+
+## `MetricsRegistry`
+
+### `samples`
+
+```ts
+samples: MetricSample[]
+```
+
+### `counters`
+
+```ts
+counters: Record<string, number>
+```
+
+### `observe`
+
+```ts
+observe(
+    name: string,
+    value: number,
+    opts?: { unit?: string; labels?: Record<string, string> },
+  ): void
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `name` | `string` |
+| `value` | `number` |
+| `opts` | `\{ unit?: string; labels?: Record<string, string> \}` |
+
+### `incr`
+
+```ts
+incr(name: string, amount = 1): void
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `name` | `string` |
+| `amount = 1` | `—` |
+
+### `snapshot`
+
+```ts
+snapshot(): {
+    samples: MetricSample[];
+    counters: Record<string, number>;
+  }
+```
+
+
+### `reset`
+
+```ts
+reset(): void
+```
+
+
+## `AlibiSpan`
+
+| Property | Type |
+|----------|------|
+| `name` | `string` |
+| `attributes` | `Record<string, unknown>` |
+| `startNs` | `number` |
+| `endNs` | `number` |
+| `status` | `string` |
+| `error?` | `string` |
+| `durationMs` | `number` |
+
+## `withSpan`
+
+```ts
+export async function withSpan<T>(
+  name: string,
+  opts: {
+    attributes?: Record<string, unknown>;
+    metric?: string;
+  },
+  fn: (span: AlibiSpan) => Promise<T> | T,
+): Promise<T>
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `name` | `string` |
+| `opts` | `\{ attributes?: Record<string, unknown>; metric?: string; \}` |
+| `fn` | `(span: AlibiSpan) => Promise<T> \| T,` |
+
+## `recordPoolWait`
+
+```ts
+export function recordPoolWait(
+  ms: number,
+  opts?: { sandboxId?: string },
+): void
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `ms` | `number` |
+| `opts` | `\{ sandboxId?: string \}` |
+
+## `recordRestore`
+
+```ts
+export function recordRestore(ms: number, opts: { plugin: string }): void
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `ms` | `number` |
+| `opts` | `\{ plugin: string \}` |
+
+## `recordRecordLatency`
+
+```ts
+export function recordRecordLatency(
+  ms: number,
+  opts: { path: string },
+): void
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `ms` | `number` |
+| `opts` | `\{ path: string \}` |

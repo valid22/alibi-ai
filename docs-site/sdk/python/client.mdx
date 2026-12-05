@@ -1,0 +1,306 @@
+---
+title: "alibi_sdk.client"
+description: "Control plane client — generated from python/alibi_sdk source."
+---
+
+HTTP client for the Alibi control plane — retry + offline queue.
+
+_Source:_ [`python/alibi_sdk/alibi_sdk/client.py`](https://github.com/valid22/alibi-ai/blob/main/python/alibi_sdk/alibi_sdk/client.py)
+
+## `ControlPlaneClient`
+
+#### `__init__`
+
+```python
+def __init__(base_url: str, timeout: Optional[float] = None, max_retries: Optional[int] = None, offline_queue: Optional[OfflineQueue] = None, enable_offline_queue: Optional[bool] = None) -> None
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `base_url` | `str` |
+| `timeout` | `Optional[float]` |
+| `max_retries` | `Optional[int]` |
+| `offline_queue` | `Optional[OfflineQueue]` |
+| `enable_offline_queue` | `Optional[bool]` |
+
+**Returns**
+
+`None`
+
+#### `flush_offline_queue`
+
+```python
+async def flush_offline_queue(max_items: Optional[int] = None) -> FlushResult
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `max_items` | `Optional[int]` |
+
+**Returns**
+
+`FlushResult`
+
+#### `offline_pending`
+
+```python
+def offline_pending() -> int
+```
+
+**Returns**
+
+`int`
+
+#### `start_session`
+
+```python
+async def start_session(project_id: str, suite_id: Optional[str] = None, isolation_mode: Optional[str] = None, recorder: Optional[str] = None) -> dict[str, Any]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `project_id` | `str` |
+| `suite_id` | `Optional[str]` |
+| `isolation_mode` | `Optional[str]` |
+| `recorder` | `Optional[str]` |
+
+**Returns**
+
+`dict[str, Any]`
+
+#### `get_sandbox`
+
+```python
+async def get_sandbox(sandbox_id: str) -> dict[str, Any]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `sandbox_id` | `str` |
+
+**Returns**
+
+`dict[str, Any]`
+
+#### `list_sandboxes`
+
+```python
+async def list_sandboxes(project_id: str) -> dict[str, Any]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `project_id` | `str` |
+
+**Returns**
+
+`dict[str, Any]`
+
+#### `warm_pool`
+
+```python
+async def warm_pool(project_id: str) -> dict[str, Any]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `project_id` | `str` |
+
+**Returns**
+
+`dict[str, Any]`
+
+#### `reap_orphans`
+
+```python
+async def reap_orphans(project_id: Optional[str] = None, orphan_ttl_ms: Optional[int] = None) -> dict[str, Any]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `project_id` | `Optional[str]` |
+| `orphan_ttl_ms` | `Optional[int]` |
+
+**Returns**
+
+`dict[str, Any]`
+
+#### `upload_step`
+
+```python
+async def upload_step(session_id: str, step: dict[str, Any]) -> dict[str, Any]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `session_id` | `str` |
+| `step` | `dict[str, Any]` |
+
+**Returns**
+
+`dict[str, Any]`
+
+#### `stop_session`
+
+```python
+async def stop_session(session_id: str) -> dict[str, Any]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `session_id` | `str` |
+
+**Returns**
+
+`dict[str, Any]`
+
+#### `save_case`
+
+```python
+async def save_case(session_id: str, name: str, suite_id: Optional[str] = None, tags: Optional[list[str]] = None) -> dict[str, Any]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `session_id` | `str` |
+| `name` | `str` |
+| `suite_id` | `Optional[str]` |
+| `tags` | `Optional[list[str]]` |
+
+**Returns**
+
+`dict[str, Any]`
+
+#### `get_case`
+
+```python
+async def get_case(case_id: str) -> dict[str, Any]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `case_id` | `str` |
+
+**Returns**
+
+`dict[str, Any]`
+
+#### `get_active_baseline`
+
+```python
+async def get_active_baseline(project_id: str) -> Optional[dict[str, Any]]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `project_id` | `str` |
+
+**Returns**
+
+`Optional[dict[str, Any]]`
+
+#### `capture_baseline`
+
+```python
+async def capture_baseline(project_id: str, label: Optional[str] = None, schema_fingerprint: Optional[str] = None, storage_refs: Optional[dict[str, Any]] = None, snapshot: Optional[dict[str, Any]] = None) -> dict[str, Any]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `project_id` | `str` |
+| `label` | `Optional[str]` |
+| `schema_fingerprint` | `Optional[str]` |
+| `storage_refs` | `Optional[dict[str, Any]]` |
+| `snapshot` | `Optional[dict[str, Any]]` |
+
+**Returns**
+
+`dict[str, Any]`
+
+#### `start_run`
+
+```python
+async def start_run(project_id: str, case_id: str, baseline_version: Optional[int] = None) -> dict[str, Any]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `project_id` | `str` |
+| `case_id` | `str` |
+| `baseline_version` | `Optional[int]` |
+
+**Returns**
+
+`dict[str, Any]`
+
+#### `report_step_result`
+
+```python
+async def report_step_result(run_id: str, result: dict[str, Any]) -> dict[str, Any]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `run_id` | `str` |
+| `result` | `dict[str, Any]` |
+
+**Returns**
+
+`dict[str, Any]`
+
+#### `finish_run`
+
+```python
+async def finish_run(run_id: str, status: str = 'passed') -> dict[str, Any]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `run_id` | `str` |
+| `status` | `str` |
+
+**Returns**
+
+`dict[str, Any]`
+
+#### `health`
+
+```python
+async def health() -> dict[str, Any]
+```
+
+**Returns**
+
+`dict[str, Any]`

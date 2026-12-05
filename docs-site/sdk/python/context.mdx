@@ -1,0 +1,138 @@
+---
+title: "alibi_sdk.context"
+description: "Span context — generated from python/alibi_sdk source."
+---
+
+Request-span context for plugin observation buffers.
+
+_Source:_ [`python/alibi_sdk/alibi_sdk/context.py`](https://github.com/valid22/alibi-ai/blob/main/python/alibi_sdk/alibi_sdk/context.py)
+
+## `SpanContext`
+
+**Attributes**
+
+| Name | Type |
+|------|------|
+| `span_id` | `str` |
+| `request_id` | `str` |
+| `project_id` | `str` |
+| `mode` | `AlibiMode` |
+| `session_id` | `Optional[str]` |
+| `run_id` | `Optional[str]` |
+| `case_id` | `Optional[str]` |
+| `step_order` | `Optional[int]` |
+| `extras` | `dict[str, Any]` |
+
+## `ObservationBuffer`
+
+Per-span buffer that SQL/Redis wrappers append into.
+
+**Attributes**
+
+| Name | Type |
+|------|------|
+| `mutations` | `list[dict[str, Any]]` |
+| `reads` | `list[dict[str, Any]]` |
+
+#### `clear`
+
+```python
+def clear() -> None
+```
+
+**Returns**
+
+`None`
+
+#### `add_mutation`
+
+```python
+def add_mutation(plugin: str, op: str, target: str, before: Any = None, after: Any = None) -> None
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `plugin` | `str` |
+| `op` | `str` |
+| `target` | `str` |
+| `before` | `Any` |
+| `after` | `Any` |
+
+**Returns**
+
+`None`
+
+#### `add_read`
+
+```python
+def add_read(plugin: str, op: str, target: str, result: Any = None) -> None
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `plugin` | `str` |
+| `op` | `str` |
+| `target` | `str` |
+| `result` | `Any` |
+
+**Returns**
+
+`None`
+
+### `get_span`
+
+```python
+def get_span() -> Optional[SpanContext]
+```
+
+**Returns**
+
+`Optional[SpanContext]`
+
+### `get_buffer`
+
+```python
+def get_buffer() -> Optional[ObservationBuffer]
+```
+
+**Returns**
+
+`Optional[ObservationBuffer]`
+
+### `begin_span`
+
+```python
+def begin_span(span: SpanContext) -> tuple[Any, Any]
+```
+
+Bind span + fresh buffer; returns tokens for reset.
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `span` | `SpanContext` |
+
+**Returns**
+
+`tuple[Any, Any]`
+
+### `end_span`
+
+```python
+def end_span(tokens: tuple[Any, Any]) -> ObservationBuffer
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `tokens` | `tuple[Any, Any]` |
+
+**Returns**
+
+`ObservationBuffer`

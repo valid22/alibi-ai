@@ -1,0 +1,72 @@
+---
+title: "@alibi/sdk-node/backoff"
+description: "Retry / backoff — generated from packages/sdk-node/src/backoff.ts."
+---
+
+Exponential backoff with full jitter for CP connectivity + pool waits.
+
+_Source:_ [`packages/sdk-node/src/backoff.ts`](https://github.com/valid22/alibi-ai/blob/main/packages/sdk-node/src/backoff.ts)
+
+## `envInt`
+
+Exponential backoff with full jitter for CP connectivity + pool waits.
+
+```ts
+export function envInt(name: string, fallback: number): number
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `name` | `string` |
+| `fallback` | `number` |
+
+## `computeBackoffMs`
+
+```ts
+export function computeBackoffMs(
+  attempt: number,
+  opts?: { baseMs?: number; maxMs?: number },
+): number
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `attempt` | `number` |
+| `opts` | `\{ baseMs?: number; maxMs?: number \}` |
+
+## `retryWithBackoff`
+
+```ts
+export async function retryWithBackoff<T>(
+  fn: () => Promise<T>,
+  opts?: {
+    maxRetries?: number;
+    baseMs?: number;
+    maxMs?: number;
+    retryOn?: (err: unknown) => boolean;
+    sleep?: (ms: number) => Promise<void>;
+  },
+): Promise<T>
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `fn` | `() => Promise<T>, opts?: \{ maxRetries?: number; baseMs?: number; maxMs?: number; retryOn?: (err: unknown) => boolean; sleep?: (ms: number) => Promise<void>; \},` |
+
+## `isTransientCpError`
+
+```ts
+export function isTransientCpError(err: unknown): boolean
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `err` | `unknown` |

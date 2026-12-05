@@ -1,0 +1,54 @@
+---
+title: "Node SDK"
+description: "Reference for @alibi/sdk-node — generated from packages/sdk-node/src."
+---
+
+Alibi is **SDK-first**. After the [Python SDK](/sdk/python), this is the Express
+parity surface for the same workflow (extend, customize, integrate). Generated from
+`packages/sdk-node/src` (signatures + JSDoc).
+
+Control-plane [OpenAPI](/api/overview) is the HTTP contract **underneath** — not the
+preferred starting point. This SDK mirrors Python middleware and **consumes** the
+control-plane TypeScript routes (`apps/control-plane/src/api/routes.ts`).
+
+## Install
+
+```bash
+pnpm --filter @alibi/sdk-node build
+# from an Express app in the workspace:
+pnpm add @alibi/sdk-node @alibi/plugin-sql @alibi/plugin-redis --filter your-app
+```
+
+## Junnu — record a case
+
+```ts
+import { alibi } from "@alibi/sdk-node";
+import { createPostgresPlugin } from "@alibi/plugin-sql";
+import { createRedisPlugin } from "@alibi/plugin-redis";
+
+alibi.init({
+  project: "demo-coffee",
+  plugins: [createPostgresPlugin(...), createRedisPlugin(...)],
+});
+app.use(alibi.middleware());
+// Control plane (as Junnu) starts a session; sandbox traffic carries
+// x-alibi-sandbox + x-alibi-session-id with ALIBI_MODE=record.
+```
+
+## Laddu — verify-live
+
+```ts
+// Same Express app; verify-live sets mode/run/case/sandbox headers for Laddu.
+// middleware restores the baseline once per run and diffs observed steps.
+```
+
+## Modules
+
+| Module | Contents |
+|--------|----------|
+| [`@alibi/sdk-node/core`](/sdk/node/core) | Middleware |
+| [`@alibi/sdk-node/client`](/sdk/node/client) | Control plane client |
+| [`@alibi/sdk-node/backoff`](/sdk/node/backoff) | Retry / backoff |
+| [`@alibi/sdk-node/offline-queue`](/sdk/node/offline-queue) | Offline queue |
+| [`@alibi/sdk-node/observability`](/sdk/node/observability) | Metrics & spans |
+| [`@alibi/sdk-node/redaction`](/sdk/node/redaction) | Secret / PII redaction |

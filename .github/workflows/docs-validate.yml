@@ -24,10 +24,11 @@ jobs:
       - name: Install docs deps
         working-directory: docs-site
         run: npm ci
-      - name: Regenerate OpenAPI and check route parity
+      - name: Regenerate OpenAPI / SDK refs and check route parity
         working-directory: docs-site
         run: |
           npm run openapi
+          npm run sdk-ref
           python3 - <<'PY'
           import re, pathlib, json
           routes = pathlib.Path('../apps/control-plane/src/api/routes.ts').read_text()
@@ -54,6 +55,9 @@ jobs:
           test -f _site/index.html
           test -f _site/api/swagger/index.html
           test -f _site/getting-started/quickstart/index.html
+          test -f _site/sdk/python/index.html
+          test -f _site/sdk/node/index.html
+          test ! -d _site/guides/deploy
           test -f _site/CNAME
           grep -qx 'alibi.itsdote.tech' _site/CNAME
           # Guard against the meta-refresh / nested-folder redirect loop
@@ -67,6 +71,9 @@ jobs:
           test -f _site/search-index.json
           # Home (Guides tab) links into quickstart
           grep -q 'href="getting-started/quickstart/"' _site/index.html
+          # OpenAPI source-of-truth wording (HTML may wrap TypeScript in <strong>)
+          grep -q 'Node over Python' _site/api/overview/index.html
+          grep -q 'apps/control-plane/src/api/routes.ts' _site/api/overview/index.html
           # API swagger page: relative nav + OpenAPI asset (depth-based hrefs)
           grep -q 'href="../../api/overview/"' _site/api/swagger/index.html
           grep -q "url: '../../openapi/control-plane.json'" _site/api/swagger/index.html
