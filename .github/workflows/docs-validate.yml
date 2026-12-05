@@ -59,6 +59,11 @@ jobs:
           # Guard against the meta-refresh / nested-folder redirect loop
           ! grep -q 'http-equiv="refresh"' _site/index.html
           test ! -d _site/alibi-ai
-          # Relative links (work on both github.io/alibi-ai and custom domain root)
+          # Mintlify-like chrome + relative links (both mounts)
+          grep -q 'class="tab' _site/index.html
+          grep -q 'id="open-search"' _site/index.html
+          grep -q 'Ctrl K' _site/index.html
+          grep -q 'class="card-grid"' _site/index.html
+          test -f _site/search-index.json
           grep -q 'href="getting-started/quickstart/"' _site/index.html
           grep -q 'href="../../getting-started/quickstart/"' _site/api/swagger/index.html

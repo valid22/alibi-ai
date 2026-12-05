@@ -1,6 +1,6 @@
 ---
 title: "Deploy the docs"
-description: "Preview locally, publish with Mintlify, or host a free static mirror on GitHub Pages + custom domain."
+description: "Host Alibi docs on Mintlify Free (recommended look) or the GitHub Pages static mirror."
 ---
 
 Docs live in `docs-site/` (Mintlify `docs.json` + MDX + OpenAPI).
@@ -9,85 +9,83 @@ Docs live in `docs-site/` (Mintlify `docs.json` + MDX + OpenAPI).
 
 ```bash
 cd docs-site
+npx mint@latest validate
 npx mint@latest dev
 ```
 
-Open http://localhost:3000. Validate before push:
+Open http://localhost:3000 — this is the **target look** (Guides / API tabs, Ctrl+K search, cards, OpenAPI pages).
+
+## Preferred: Mintlify Free cloud (`alibi.itsdote.tech`)
+
+Mintlify’s **Free** plan includes hosting, Git sync, search, API playground, and a **custom domain**. Use this so the public site matches `mint dev`, not the static fallback.
+
+### Owner one-time setup
+
+1. Sign up / sign in at [app.mintlify.com](https://app.mintlify.com) (Free plan is enough).
+2. Create or open the Alibi.AI docs project.
+3. **Git Settings**
+   - Provider: GitHub
+   - Repository: `valid22/alibi-ai`
+   - Branch: `main`
+   - Enable **docs.json is in a subdirectory** → path `/docs-site` (no trailing slash)
+   - Install the **Mintlify GitHub App** on `valid22/alibi-ai` (Only select repositories)
+   - Save (triggers a deploy)
+4. Confirm `https://<subdomain>.mintlify.site` shows the polished UI (`mint status` after `mint login`).
+5. **Custom domain** (dashboard → Custom domain):
+   - Add `alibi.itsdote.tech`
+   - Create the **TXT** records Mintlify shows first (`_acme-challenge…`, `_cf-custom-hostname…`)
+   - After TXT checks green, set **CNAME** `alibi` → `cname.mintlify.builders`
+     - If the name currently points at `valid22.github.io`, **switch** it to `cname.mintlify.builders` after Mintlify is ready (that moves the host off GitHub Pages onto Mintlify).
+6. Wait for DNS/TLS (often minutes–hours). Open `https://alibi.itsdote.tech/` and confirm Guides / API / search look like Mintlify.
+
+Canonical URL is set in `docs.json` to `https://alibi.itsdote.tech`.
+
+### Optional: claim an agent-provisioned site
+
+From a machine with repo access:
 
 ```bash
-npx mint@latest validate
+cd docs-site
+npx mint@latest deploy --subdomain alibi-ai --email you@example.com
 ```
 
-## Option A — Mintlify hosting (recommended look)
+Follow the printed clone/push instructions, then open the claim link and finish in the dashboard. For GitHub auto-deploy on push:
 
-1. From `docs-site/`, an agent or maintainer can run `npx mint@latest deploy --subdomain alibi-ai` (creates a short-lived site to claim), **or**
-2. Connect `valid22/alibi-ai` in the [Mintlify dashboard](https://app.mintlify.com) with **docs subdirectory** `/docs-site`.
-3. Install the Mintlify GitHub App on the repo so pushes rebuild docs.
+```bash
+# from repo root, after claiming / connecting the project
+npx mint@latest deploy --github --subdomain alibi-ai --directory docs-site
+```
 
-Mintlify Hobby/Pro is separate from this repo. Static `mint export` is **Enterprise-only** — do not rely on it for free GitHub.io hosting.
+## Fallback: GitHub Pages static mirror
 
-## Option B — GitHub Pages (no paid Mintlify account)
+Until Mintlify DNS is switched, Pages still publishes a **Mintlify-like** static build (tabs, Ctrl+K search, cards, Swagger). It is not a full Mintlify runtime (no native OpenAPI page chrome / Mintlify search backend).
 
-This repo ships a **static mirror** builder that renders the same MDX into HTML and embeds Swagger UI for the OpenAPI spec.
+### Pages source (already used)
 
-URLs (same artifact):
-
-| Host | URL |
-|------|-----|
-| Project Pages | `https://valid22.github.io/alibi-ai/` |
-| Custom domain | `https://alibi.itsdote.tech/` |
-
-Links are **path-relative**, so both mounts work without redirect tricks. Do **not** nest `_site/alibi-ai/` or meta-refresh to `/alibi-ai/` — that loops on project Pages.
-
-### One-time owner steps (Pages source)
-
-1. Open **Settings → Pages** on `valid22/alibi-ai`.
-2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
-3. Merge a PR that includes `.github/workflows/docs-pages.yml`, or run **Deploy docs to GitHub Pages** from Actions after merge to `main`.
-4. Confirm `https://valid22.github.io/alibi-ai/` loads (no infinite refresh).
-
-### Custom domain `alibi.itsdote.tech`
-
-The static build writes a `CNAME` file (`alibi.itsdote.tech`) into the Pages artifact.
-
-**DNS (owner):** create a CNAME record:
-
-| Host / name | Type | Value |
-|-------------|------|-------|
-| `alibi` (→ `alibi.itsdote.tech`) | `CNAME` | `valid22.github.io` |
-
-If your DNS UI needs the FQDN as the name, use `alibi.itsdote.tech` → `valid22.github.io`. Apex (`itsdote.tech`) would need A/ALIAS records for GitHub Pages instead; this site uses the `alibi` subdomain via CNAME.
-
-**GitHub Pages settings (owner):**
-
-1. **Settings → Pages → Custom domain** → enter `alibi.itsdote.tech` → Save.
-2. Wait for DNS check to pass.
-3. Enable **Enforce HTTPS** (GitHub Pages checkbox) once the certificate is ready. No other TLS steps.
-
-After DNS + custom domain are set, `https://alibi.itsdote.tech/` serves the same content as the github.io project URL.
+1. Repo **Settings → Pages** → Source: **GitHub Actions**
+2. Workflow: `.github/workflows/docs-pages.yml` builds `docs-site/_site` on changes to `docs-site/**`
 
 ### Local static build
 
 ```bash
 cd docs-site
-node scripts/generate-openapi.mjs
-node scripts/build-static.mjs       # flat _site/ + CNAME; relative links
-# Simulate project Pages mount:
+npm ci
+npm run build:static
+# Custom-domain style mount:
+python3 -m http.server 4175 --directory _site --bind 127.0.0.1
+# Project Pages style mount:
 rm -rf /tmp/alibi-pages && mkdir -p /tmp/alibi-pages/alibi-ai
 cp -a _site/. /tmp/alibi-pages/alibi-ai/
-python3 -m http.server 4173 --directory /tmp/alibi-pages --bind 127.0.0.1
-# open http://127.0.0.1:4173/alibi-ai/
-# Custom-domain mount is the same files at the server root:
-# python3 -m http.server 4175 --directory _site --bind 127.0.0.1
+python3 -m http.server 4174 --directory /tmp/alibi-pages --bind 127.0.0.1
 ```
 
-## Regenerate OpenAPI
+Do **not** nest `_site/alibi-ai/` inside the Pages artifact or meta-refresh to `/alibi-ai/` — that loops on project Pages.
 
-The OpenAPI file is generated from the route inventory that mirrors `apps/control-plane/src/api/routes.ts`:
+## Regenerate OpenAPI
 
 ```bash
 cd docs-site
 node scripts/generate-openapi.mjs
 ```
 
-Do not invent endpoints — if a route changes in the control plane, update `scripts/generate-openapi.mjs` and regenerate.
+Inventory mirrors `apps/control-plane/src/api/routes.ts` — do not invent endpoints.

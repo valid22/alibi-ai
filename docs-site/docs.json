@@ -106,6 +106,7 @@
   },
   "seo": {
     "metatags": {
+      "canonical": "https://alibi.itsdote.tech",
       "keywords": "API contract testing, verify-live, mutation contracts, baseline restore, sandbox isolation"
     }
   }
