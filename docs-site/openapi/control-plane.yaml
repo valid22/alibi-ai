@@ -1,0 +1,2351 @@
+"openapi": "3.1.0"
+"info":
+  "title": "Alibi Control Plane API"
+  "version": "0.1.0"
+  "description": "HTTP API mounted at `/api` on the Alibi control plane (default
+    `http://127.0.0.1:4100`). Derived from `apps/control-plane/src/api/routes.ts`. Auth via
+    `x-alibi-api-key` or Bearer token. Demo keys: `junnu-key-demo`, `laddu-key-demo`,
+    `viewer-key-demo`."
+  "license":
+    "name": "MIT"
+"servers":
+  - "url": "http://127.0.0.1:4100/api"
+    "description": "Local control plane"
+"tags":
+  - "name": "System"
+    "x-group": "System"
+  - "name": "Auth"
+    "x-group": "Auth"
+  - "name": "Projects"
+    "x-group": "Projects"
+  - "name": "Baselines"
+    "x-group": "Baselines"
+  - "name": "Policy"
+    "x-group": "Policy"
+  - "name": "Cases"
+    "x-group": "Cases"
+  - "name": "Sandboxes"
+    "x-group": "Sandboxes"
+  - "name": "Sessions"
+    "x-group": "Sessions"
+  - "name": "Runs"
+    "x-group": "Runs"
+  - "name": "Verify"
+    "x-group": "Verify"
+  - "name": "CI"
+    "x-group": "CI"
+  - "name": "Hosted"
+    "x-group": "Hosted environments"
+"components":
+  "securitySchemes":
+    "ApiKeyAuth":
+      "type": "apiKey"
+      "in": "header"
+      "name": "x-alibi-api-key"
+      "description": "Demo: junnu-key-demo | laddu-key-demo | viewer-key-demo"
+    "BearerAuth":
+      "type": "http"
+      "scheme": "bearer"
+  "schemas":
+    "Error": &a7
+      "type": "object"
+      "required":
+        - "error"
+      "properties":
+        "error":
+          "type": "string"
+    "Actor": &a6
+      "type": "object"
+      "properties":
+        "id": &a1
+          "type": "string"
+        "workspaceId": *a1
+        "displayName":
+          "type": "string"
+        "roles":
+          "type": "array"
+          "items":
+            "type": "string"
+            "enum":
+              - "admin"
+              - "recorder"
+              - "approver"
+              - "viewer"
+        "projectIds":
+          "type": "array"
+          "items": *a1
+    "Project": &a9
+      "type": "object"
+      "properties":
+        "id": *a1
+        "workspaceId": *a1
+        "name":
+          "type": "string"
+        "activeBaselineId": *a1
+        "createdAt": &a2
+          "type": "string"
+          "format": "date-time"
+        "updatedAt": *a2
+    "Baseline": &a11
+      "type": "object"
+      "properties":
+        "id": *a1
+        "projectId": *a1
+        "version":
+          "type": "integer"
+        "label":
+          "type": "string"
+        "schemaFingerprint":
+          "type": "string"
+        "storageRefs":
+          "type": "object"
+          "properties":
+            "sql":
+              "type": "string"
+            "redis":
+              "type": "string"
+            "object":
+              "type": "string"
+        "checksums":
+          "type": "object"
+          "additionalProperties": true
+        "env":
+          "type": "string"
+        "rebasedFromId": *a1
+        "createdAt": *a2
+    "Suite": &a10
+      "type": "object"
+      "properties":
+        "id": *a1
+        "projectId": *a1
+        "name":
+          "type": "string"
+        "description":
+          "type": "string"
+        "createdAt": *a2
+    "Step": &a3
+      "type": "object"
+      "properties":
+        "id": *a1
+        "order":
+          "type": "integer"
+        "source":
+          "type": "string"
+          "enum":
+            - "api"
+            - "browser"
+        "request":
+          "type": "object"
+          "properties":
+            "method":
+              "type": "string"
+            "path":
+              "type": "string"
+            "headers":
+              "type": "object"
+              "additionalProperties":
+                "type": "string"
+            "body": {}
+        "response":
+          "type": "object"
+          "properties":
+            "status":
+              "type": "integer"
+            "body": {}
+        "mutations":
+          "type": "array"
+          "items":
+            "type": "object"
+            "additionalProperties": true
+        "reads":
+          "type": "array"
+          "items":
+            "type": "object"
+            "additionalProperties": true
+        "assertions":
+          "type": "array"
+          "items":
+            "type": "object"
+            "additionalProperties": true
+        "ignoreRules":
+          "type": "array"
+          "items":
+            "type": "object"
+            "additionalProperties": true
+        "browser":
+          "type": "object"
+          "additionalProperties": true
+    "Case": &a13
+      "type": "object"
+      "properties":
+        "id": *a1
+        "suiteId": *a1
+        "projectId": *a1
+        "name":
+          "type": "string"
+        "tags":
+          "type": "array"
+          "items":
+            "type": "string"
+        "owner":
+          "type": "string"
+        "caseVersion":
+          "type": "integer"
+        "baselineVersion":
+          "type": "integer"
+        "schemaFingerprint":
+          "type": "string"
+        "steps":
+          "type": "array"
+          "items": *a3
+        "createdAt": *a2
+        "updatedAt": *a2
+    "Run": &a15
+      "type": "object"
+      "properties":
+        "id": *a1
+        "projectId": *a1
+        "caseId": *a1
+        "suiteId": *a1
+        "mode":
+          "type": "string"
+          "enum":
+            - "record"
+            - "verify"
+        "status":
+          "type": "string"
+          "enum":
+            - "pending"
+            - "running"
+            - "passed"
+            - "failed"
+            - "error"
+        "baselineVersion":
+          "type": "integer"
+        "stepResults":
+          "type": "array"
+          "items":
+            "type": "object"
+            "additionalProperties": true
+        "startedAt": *a2
+        "finishedAt": *a2
+    "Sandbox": &a4
+      "type": "object"
+      "properties":
+        "id": *a1
+        "projectId": *a1
+        "mode":
+          "type": "string"
+          "enum":
+            - "schema_prefix"
+            - "dedicated_db"
+            - "docker_session"
+            - "k8s_job"
+            - "branch_db"
+        "dataPlane":
+          "type": "string"
+        "status":
+          "type": "string"
+          "enum":
+            - "warming"
+            - "ready"
+            - "checked_out"
+            - "releasing"
+            - "error"
+        "label":
+          "type": "string"
+        "sessionId": *a1
+        "recorder":
+          "type": "string"
+        "sql":
+          "type": "object"
+          "additionalProperties": true
+        "redis":
+          "type": "object"
+          "additionalProperties": true
+        "docker":
+          "type": "object"
+          "additionalProperties": true
+        "k8s":
+          "type": "object"
+          "additionalProperties": true
+        "branch":
+          "type": "object"
+          "additionalProperties": true
+        "createdAt": *a2
+        "checkedOutAt": *a2
+    "Session": &a14
+      "type": "object"
+      "properties":
+        "id": *a1
+        "projectId": *a1
+        "suiteId": *a1
+        "status":
+          "type": "string"
+          "enum":
+            - "idle"
+            - "recording"
+            - "stopped"
+        "steps":
+          "type": "array"
+          "items": *a3
+        "isolationMode": &a5
+          "type": "string"
+          "enum":
+            - "schema_prefix"
+            - "dedicated_db"
+            - "warm_pool"
+            - "docker_session"
+            - "k8s_job"
+            - "branch_db"
+          "description": "1 schema_prefix · 2 dedicated_db · 3 warm_pool (default) · 4 docker_session · 5
+            k8s_job · 6 branch_db"
+        "sandboxId": *a1
+        "recorder":
+          "type": "string"
+        "startedAt": *a2
+        "stoppedAt": *a2
+        "sandbox": *a4
+    "Policy": &a12
+      "type": "object"
+      "properties":
+        "projectId": *a1
+        "retentionDays":
+          "type": "integer"
+        "piiScrub":
+          "type": "boolean"
+        "piiPaths":
+          "type": "array"
+          "items":
+            "type": "string"
+        "approveRoles":
+          "type": "array"
+          "items":
+            "type": "string"
+            "enum":
+              - "admin"
+              - "recorder"
+              - "approver"
+              - "viewer"
+        "envPromotion":
+          "type": "array"
+          "items":
+            "type": "string"
+        "currentEnv":
+          "type": "string"
+        "updatedAt": *a2
+    "CiJob": &a16
+      "type": "object"
+      "properties":
+        "id": *a1
+        "projectId": *a1
+        "mode":
+          "type": "string"
+          "enum":
+            - "immediate"
+            - "queued"
+        "status":
+          "type": "string"
+          "enum":
+            - "queued"
+            - "running"
+            - "passed"
+            - "failed"
+            - "cancelled"
+            - "error"
+        "trigger":
+          "type": "object"
+          "additionalProperties": true
+        "caseIds":
+          "type": "array"
+          "items": *a1
+        "runIds":
+          "type": "array"
+          "items": *a1
+        "artifacts":
+          "type": "object"
+          "additionalProperties": true
+        "queuedAt": *a2
+        "startedAt": *a2
+        "finishedAt": *a2
+        "batchId": *a1
+    "HostedEnvironment": &a17
+      "type": "object"
+      "properties":
+        "id": *a1
+        "projectId": *a1
+        "name":
+          "type": "string"
+        "status":
+          "type": "string"
+          "enum":
+            - "pending"
+            - "provisioning"
+            - "ready"
+            - "error"
+            - "stopped"
+        "provider":
+          "type": "string"
+          "enum":
+            - "compose"
+            - "managed"
+            - "byo"
+        "region":
+          "type": "string"
+        "isolationMode": *a5
+        "endpoints":
+          "type": "object"
+          "additionalProperties":
+            "type": "string"
+        "config":
+          "type": "object"
+          "additionalProperties": true
+        "lastError":
+          "type": "string"
+        "createdAt": *a2
+        "updatedAt": *a2
+    "AuditEvent": &a8
+      "type": "object"
+      "properties":
+        "id": *a1
+        "workspaceId": *a1
+        "projectId": *a1
+        "actorId": *a1
+        "actorName":
+          "type": "string"
+        "action":
+          "type": "string"
+        "targetType":
+          "type": "string"
+        "targetId":
+          "type": "string"
+        "detail":
+          "type": "object"
+          "additionalProperties": true
+        "createdAt": *a2
+    "IsolationMode": *a5
+"security":
+  - "ApiKeyAuth": []
+  - "BearerAuth": []
+"paths":
+  "/health":
+    "get":
+      "tags":
+        - "System"
+      "summary": "Health check"
+      "operationId": "getHealth"
+      "description": "Liveness probe for the control plane process."
+      "parameters": []
+      "responses":
+        "200":
+          "description": "Service is up"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "properties":
+                  "ok":
+                    "type": "boolean"
+                  "service":
+                    "type": "string"
+              "example":
+                "ok": true
+                "service": "alibi-control-plane"
+      "x-codeSamples":
+        - "lang": "curl"
+          "source": "curl -s http://127.0.0.1:4100/api/health"
+  "/config":
+    "get":
+      "tags":
+        - "System"
+      "summary": "UI/demo bootstrap config"
+      "operationId": "getConfig"
+      "description": "Returns the demo project id, verify-live target URL, and seeded demo actors (Junnu,
+        Laddu, Viewer)."
+      "parameters": []
+      "responses":
+        "200":
+          "description": "OK"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "properties":
+                  "projectId":
+                    "type": "string"
+                  "demoTargetUrl":
+                    "type": "string"
+                  "demoActors":
+                    "type": "array"
+                    "items":
+                      "type": "object"
+                      "properties":
+                        "name":
+                          "type": "string"
+                        "apiKey":
+                          "type": "string"
+  "/whoami":
+    "get":
+      "tags":
+        - "Auth"
+      "summary": "Current actor"
+      "operationId": "getWhoami"
+      "description": "Resolves the caller from `x-alibi-api-key`, `Authorization: Bearer`, or `x-alibi-actor`."
+      "parameters": []
+      "responses":
+        "200":
+          "description": "Authenticated actor"
+          "content":
+            "application/json":
+              "schema": *a6
+        "401":
+          "description": "Unauthorized"
+          "content":
+            "application/json":
+              "schema": *a7
+      "security":
+        - "ApiKeyAuth": []
+        - "BearerAuth": []
+  "/actors":
+    "get":
+      "tags":
+        - "Auth"
+      "summary": "List actors"
+      "operationId": "listActors"
+      "description": "Returns all workspace actors (demo seeds Junnu, Laddu, Viewer)."
+      "parameters": []
+      "responses":
+        "200":
+          "description": "OK"
+          "content":
+            "application/json":
+              "schema":
+                "type": "array"
+                "items": *a6
+  "/actors/{id}/keys":
+    "post":
+      "tags":
+        - "Auth"
+      "summary": "Mint API key"
+      "operationId": "mintApiKey"
+      "description": "Creates a new API key for an actor. Response includes the one-time `secret`."
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+          "description": "Actor id"
+      "responses":
+        "201":
+          "description": "Created key"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "properties":
+                  "id": *a1
+                  "prefix":
+                    "type": "string"
+                  "label":
+                    "type": "string"
+                  "secret":
+                    "type": "string"
+                  "createdAt": *a2
+        "404":
+          "description": "Actor not found"
+          "content":
+            "application/json":
+              "schema": *a7
+      "requestBody":
+        "required": false
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "properties":
+                "label":
+                  "type": "string"
+  "/audit":
+    "get":
+      "tags":
+        - "Auth"
+      "summary": "List audit events"
+      "operationId": "listAudit"
+      "parameters":
+        - "name": "projectId"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "action"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "limit"
+          "in": "query"
+          "schema":
+            "type": "integer"
+      "responses":
+        "200":
+          "description": "OK"
+          "content":
+            "application/json":
+              "schema":
+                "type": "array"
+                "items": *a8
+  "/projects":
+    "get":
+      "tags":
+        - "Projects"
+      "summary": "List projects"
+      "operationId": "listProjects"
+      "parameters": []
+      "responses":
+        "200":
+          "description": "OK"
+          "content":
+            "application/json":
+              "schema":
+                "type": "array"
+                "items": *a9
+  "/projects/{id}":
+    "get":
+      "tags":
+        - "Projects"
+      "summary": "Get project"
+      "operationId": "getProject"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "example": "demo-coffee"
+          "description": "Project id"
+      "responses":
+        "200":
+          "description": "Project"
+          "content":
+            "application/json":
+              "schema": *a9
+        "404":
+          "description": "Not found"
+          "content":
+            "application/json":
+              "schema": *a7
+  "/projects/{id}/suites":
+    "get":
+      "tags":
+        - "Projects"
+      "summary": "List suites"
+      "operationId": "listSuites"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "example": "demo-coffee"
+          "description": "Project id"
+      "responses":
+        "200":
+          "description": "OK"
+          "content":
+            "application/json":
+              "schema":
+                "type": "array"
+                "items": *a10
+  "/projects/{id}/baselines":
+    "get":
+      "tags":
+        - "Baselines"
+      "summary": "List baselines"
+      "operationId": "listBaselines"
+      "description": "Baselines newest-first by version."
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "example": "demo-coffee"
+          "description": "Project id"
+      "responses":
+        "200":
+          "description": "OK"
+          "content":
+            "application/json":
+              "schema":
+                "type": "array"
+                "items": *a11
+    "post":
+      "tags":
+        - "Baselines"
+      "summary": "Capture baseline"
+      "operationId": "captureBaseline"
+      "description": "Captures a new versioned baseline (optional inline `snapshot` and `storageRefs`)."
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "example": "demo-coffee"
+          "description": "Project id"
+      "responses":
+        "201":
+          "description": "Created"
+          "content":
+            "application/json":
+              "schema": *a11
+        "400":
+          "description": "Bad request"
+          "content":
+            "application/json":
+              "schema": *a7
+      "requestBody":
+        "required": false
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "properties":
+                "label":
+                  "type": "string"
+                "schemaFingerprint":
+                  "type": "string"
+                "storageRefs":
+                  "type": "object"
+                  "additionalProperties": true
+                "snapshot":
+                  "type": "object"
+                  "additionalProperties": true
+      "x-codeSamples":
+        - "lang": "curl"
+          "source": "curl -s -X POST http://127.0.0.1:4100/api/projects/demo-coffee/baselines \\
+
+            \  -H 'content-type: application/json' -H 'x-alibi-api-key: junnu-key-demo' \\
+
+            \  -d '{\"label\":\"seed\"}'"
+  "/baselines/{id}/activate":
+    "post":
+      "tags":
+        - "Baselines"
+      "summary": "Activate baseline"
+      "operationId": "activateBaseline"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+          "description": "Baseline id"
+      "responses":
+        "200":
+          "description": "Activated baseline"
+          "content":
+            "application/json":
+              "schema": *a11
+        "404":
+          "description": "Not found"
+          "content":
+            "application/json":
+              "schema": *a7
+  "/baselines/{id}/checksum":
+    "get":
+      "tags":
+        - "Baselines"
+      "summary": "Verify baseline checksum"
+      "operationId": "verifyBaselineChecksum"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+          "description": "Baseline id"
+      "responses":
+        "200":
+          "description": "OK"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "additionalProperties": true
+  "/projects/{id}/baselines/rebase":
+    "post":
+      "tags":
+        - "Baselines"
+      "summary": "Rebase baseline"
+      "operationId": "rebaseBaseline"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "example": "demo-coffee"
+          "description": "Project id"
+      "responses":
+        "201":
+          "description": "Rebased"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "additionalProperties": true
+        "400":
+          "description": "Bad request"
+          "content":
+            "application/json":
+              "schema": *a7
+      "requestBody":
+        "required": false
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "properties":
+                "fromBaselineId":
+                  "type": "string"
+                "snapshot":
+                  "type": "object"
+                  "additionalProperties": true
+                "label":
+                  "type": "string"
+                "strategy":
+                  "type": "string"
+                  "enum":
+                    - "copy"
+                    - "rebase"
+                    - "custom"
+                "note":
+                  "type": "string"
+  "/projects/{id}/baselines/migrate-hooks":
+    "get":
+      "tags":
+        - "Baselines"
+      "summary": "List migrate hooks"
+      "operationId": "listMigrateHooks"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "example": "demo-coffee"
+          "description": "Project id"
+      "responses":
+        "200":
+          "description": "OK"
+          "content":
+            "application/json":
+              "schema":
+                "type": "array"
+                "items":
+                  "type": "object"
+                  "additionalProperties": true
+  "/projects/{id}/baselines/promote":
+    "post":
+      "tags":
+        - "Baselines"
+      "summary": "Promote baseline env"
+      "operationId": "promoteBaselineEnv"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "example": "demo-coffee"
+          "description": "Project id"
+      "responses":
+        "200":
+          "description": "Promotion result"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "additionalProperties": true
+        "400":
+          "description": "Bad request"
+          "content":
+            "application/json":
+              "schema": *a7
+      "requestBody":
+        "required": false
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "properties":
+                "toEnv":
+                  "type": "string"
+  "/projects/{id}/policy":
+    "get":
+      "tags":
+        - "Policy"
+      "summary": "Get project policy"
+      "operationId": "getPolicy"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "example": "demo-coffee"
+          "description": "Project id"
+      "responses":
+        "200":
+          "description": "Policy"
+          "content":
+            "application/json":
+              "schema": *a12
+        "404":
+          "description": "Project not found"
+          "content":
+            "application/json":
+              "schema": *a7
+    "put":
+      "tags":
+        - "Policy"
+      "summary": "Update project policy"
+      "operationId": "updatePolicy"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "example": "demo-coffee"
+          "description": "Project id"
+      "responses":
+        "200":
+          "description": "Updated policy"
+          "content":
+            "application/json":
+              "schema": *a12
+        "404":
+          "description": "Project not found"
+          "content":
+            "application/json":
+              "schema": *a7
+      "requestBody":
+        "required": false
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "properties":
+                "retentionDays":
+                  "type": "integer"
+                "piiScrub":
+                  "type": "boolean"
+                "piiPaths":
+                  "type": "array"
+                  "items":
+                    "type": "string"
+                "approveRoles":
+                  "type": "array"
+                  "items":
+                    "type": "string"
+                "envPromotion":
+                  "type": "array"
+                  "items":
+                    "type": "string"
+                "currentEnv":
+                  "type": "string"
+  "/projects/{id}/policy/retention":
+    "post":
+      "tags":
+        - "Policy"
+      "summary": "Apply retention"
+      "operationId": "applyRetention"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "example": "demo-coffee"
+          "description": "Project id"
+      "responses":
+        "200":
+          "description": "Retention result"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "additionalProperties": true
+        "404":
+          "description": "Project not found"
+          "content":
+            "application/json":
+              "schema": *a7
+  "/projects/{id}/cases":
+    "get":
+      "tags":
+        - "Cases"
+      "summary": "List cases"
+      "operationId": "listCases"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "example": "demo-coffee"
+          "description": "Project id"
+      "responses":
+        "200":
+          "description": "OK"
+          "content":
+            "application/json":
+              "schema":
+                "type": "array"
+                "items": *a13
+  "/cases/{id}":
+    "get":
+      "tags":
+        - "Cases"
+      "summary": "Get case"
+      "operationId": "getCase"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+          "description": "Case id"
+      "responses":
+        "200":
+          "description": "Case"
+          "content":
+            "application/json":
+              "schema": *a13
+        "404":
+          "description": "Not found"
+          "content":
+            "application/json":
+              "schema": *a7
+  "/cases/{id}/approve":
+    "post":
+      "tags":
+        - "Cases"
+      "summary": "Approve case from run"
+      "operationId": "approveCase"
+      "description": "Updates the golden case from a verify run. Requires an actor with an approve role
+        per project policy."
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+          "description": "Case id"
+      "responses":
+        "200":
+          "description": "Updated case"
+          "content":
+            "application/json":
+              "schema": *a13
+        "400":
+          "description": "Bad request"
+          "content":
+            "application/json":
+              "schema": *a7
+        "403":
+          "description": "Approve permission required"
+          "content":
+            "application/json":
+              "schema": *a7
+        "404":
+          "description": "Case not found"
+          "content":
+            "application/json":
+              "schema": *a7
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "required":
+                - "runId"
+              "properties":
+                "runId":
+                  "type": "string"
+  "/cases/{id}/re-record":
+    "post":
+      "tags":
+        - "Cases"
+      "summary": "Start re-record session"
+      "operationId": "reRecordCase"
+      "description": "Starts a new Record session for an existing case (default isolation `warm_pool`)."
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+          "description": "Case id"
+      "responses":
+        "201":
+          "description": "New session"
+          "content":
+            "application/json":
+              "schema": *a14
+        "404":
+          "description": "Not found"
+          "content":
+            "application/json":
+              "schema": *a7
+      "requestBody":
+        "required": false
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "properties":
+                "isolationMode": *a5
+                "recorder":
+                  "type": "string"
+  "/projects/{id}/sandboxes":
+    "get":
+      "tags":
+        - "Sandboxes"
+      "summary": "List sandboxes + pool config"
+      "operationId": "listSandboxes"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "example": "demo-coffee"
+          "description": "Project id"
+      "responses":
+        "200":
+          "description": "Pool config and sandboxes"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "properties":
+                  "config":
+                    "type": "object"
+                    "additionalProperties": true
+                  "sandboxes":
+                    "type": "array"
+                    "items": *a4
+        "404":
+          "description": "Project not found"
+          "content":
+            "application/json":
+              "schema": *a7
+    "post":
+      "tags":
+        - "Sandboxes"
+      "summary": "Create sandbox"
+      "operationId": "createSandbox"
+      "description": "`mode` must be `schema_prefix` | `dedicated_db` | `docker_session` | `k8s_job` |
+        `branch_db` (not `warm_pool` — that is a checkout strategy)."
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "example": "demo-coffee"
+          "description": "Project id"
+      "responses":
+        "201":
+          "description": "Created"
+          "content":
+            "application/json":
+              "schema": *a4
+        "400":
+          "description": "Bad request"
+          "content":
+            "application/json":
+              "schema": *a7
+        "404":
+          "description": "Project not found"
+          "content":
+            "application/json":
+              "schema": *a7
+      "requestBody":
+        "required": false
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "properties":
+                "mode":
+                  "type": "string"
+                  "enum":
+                    - "schema_prefix"
+                    - "dedicated_db"
+                    - "docker_session"
+                    - "k8s_job"
+                    - "branch_db"
+                "label":
+                  "type": "string"
+                "provision":
+                  "type": "boolean"
+                  "default": true
+  "/sandboxes/{id}":
+    "get":
+      "tags":
+        - "Sandboxes"
+      "summary": "Get sandbox"
+      "operationId": "getSandbox"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+          "description": "Sandbox id"
+      "responses":
+        "200":
+          "description": "Sandbox"
+          "content":
+            "application/json":
+              "schema": *a4
+        "404":
+          "description": "Not found"
+          "content":
+            "application/json":
+              "schema": *a7
+  "/projects/{id}/sandboxes/pool":
+    "post":
+      "tags":
+        - "Sandboxes"
+      "summary": "Configure pool + warm"
+      "operationId": "configurePool"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "example": "demo-coffee"
+          "description": "Project id"
+      "responses":
+        "200":
+          "description": "Config + warm result"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "additionalProperties": true
+        "400":
+          "description": "Bad request"
+          "content":
+            "application/json":
+              "schema": *a7
+        "404":
+          "description": "Project not found"
+          "content":
+            "application/json":
+              "schema": *a7
+      "requestBody":
+        "required": false
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "properties":
+                "poolSize":
+                  "type": "integer"
+                "poolDataPlane":
+                  "type": "string"
+                  "enum":
+                    - "schema_prefix"
+                    - "dedicated_db"
+                "defaultMode": *a5
+                "orphanTtlMs":
+                  "type": "integer"
+                "poolWaitMs":
+                  "type": "integer"
+  "/projects/{id}/sandboxes/warm":
+    "post":
+      "tags":
+        - "Sandboxes"
+      "summary": "Warm pool"
+      "operationId": "warmPool"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "example": "demo-coffee"
+          "description": "Project id"
+      "responses":
+        "200":
+          "description": "Warm result"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "additionalProperties": true
+        "404":
+          "description": "Project not found"
+          "content":
+            "application/json":
+              "schema": *a7
+  "/projects/{id}/sandboxes/reap":
+    "post":
+      "tags":
+        - "Sandboxes"
+      "summary": "Reap project orphans"
+      "operationId": "reapProjectOrphans"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "example": "demo-coffee"
+          "description": "Project id"
+      "responses":
+        "200":
+          "description": "Reaper result"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "additionalProperties": true
+        "404":
+          "description": "Project not found"
+          "content":
+            "application/json":
+              "schema": *a7
+      "requestBody":
+        "required": false
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "properties":
+                "orphanTtlMs":
+                  "type": "integer"
+  "/sandboxes/reap":
+    "post":
+      "tags":
+        - "Sandboxes"
+      "summary": "Global orphan reaper"
+      "operationId": "reapAllOrphans"
+      "parameters": []
+      "responses":
+        "200":
+          "description": "OK"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "additionalProperties": true
+      "requestBody":
+        "required": false
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "properties":
+                "orphanTtlMs":
+                  "type": "integer"
+  "/sandboxes/{id}/release":
+    "post":
+      "tags":
+        - "Sandboxes"
+      "summary": "Release sandbox"
+      "operationId": "releaseSandbox"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+          "description": "Sandbox id"
+      "responses":
+        "200":
+          "description": "Released sandbox"
+          "content":
+            "application/json":
+              "schema": *a4
+        "404":
+          "description": "Not found"
+          "content":
+            "application/json":
+              "schema": *a7
+  "/projects/{id}/sessions":
+    "get":
+      "tags":
+        - "Sessions"
+      "summary": "List sessions"
+      "operationId": "listSessions"
+      "description": "Live Record sessions are filtered to the calling recorder. Saved/stopped sessions
+        are visible per auth rules."
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "example": "demo-coffee"
+          "description": "Project id"
+      "responses":
+        "200":
+          "description": "OK"
+          "content":
+            "application/json":
+              "schema":
+                "type": "array"
+                "items": *a14
+    "post":
+      "tags":
+        - "Sessions"
+      "summary": "Start Record session"
+      "operationId": "startSession"
+      "description": "Start → checkout sandbox (default `warm_pool`) → steps → Stop. Concurrent recorders
+        (Junnu/Laddu) each receive a distinct `sandboxId`."
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "example": "demo-coffee"
+          "description": "Project id"
+      "responses":
+        "201":
+          "description": "Session + sandbox"
+          "content":
+            "application/json":
+              "schema": *a14
+        "400":
+          "description": "Bad request"
+          "content":
+            "application/json":
+              "schema": *a7
+        "404":
+          "description": "Project not found"
+          "content":
+            "application/json":
+              "schema": *a7
+      "requestBody":
+        "required": false
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "properties":
+                "suiteId":
+                  "type": "string"
+                "isolationMode": *a5
+                "recorder":
+                  "type": "string"
+                  "example": "junnu"
+                "poolWaitMs":
+                  "type": "integer"
+      "x-codeSamples":
+        - "lang": "curl"
+          "source": "curl -s -X POST http://127.0.0.1:4100/api/projects/demo-coffee/sessions \\
+
+            \  -H 'content-type: application/json' -H 'x-alibi-api-key: junnu-key-demo' \\
+
+            \  -d '{\"recorder\":\"junnu\",\"isolationMode\":\"warm_pool\"}'"
+        - "lang": "python"
+          "source": "import httpx
+
+            r = httpx.post(
+
+            \  \"http://127.0.0.1:4100/api/projects/demo-coffee/sessions\",
+
+            \  headers={\"x-alibi-api-key\": \"junnu-key-demo\"},
+
+            \  json={\"recorder\": \"junnu\", \"isolationMode\": \"warm_pool\"},
+
+            )
+
+            print(r.json())"
+  "/sessions/{id}":
+    "get":
+      "tags":
+        - "Sessions"
+      "summary": "Get session"
+      "operationId": "getSession"
+      "description": "Live Record sessions are private to the recorder (403 for others while `status=recording`)."
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+          "description": "Session id"
+      "responses":
+        "200":
+          "description": "Session + optional sandbox"
+          "content":
+            "application/json":
+              "schema": *a14
+        "403":
+          "description": "Private to recorder"
+          "content":
+            "application/json":
+              "schema": *a7
+        "404":
+          "description": "Not found"
+          "content":
+            "application/json":
+              "schema": *a7
+  "/sessions/{id}/steps":
+    "post":
+      "tags":
+        - "Sessions"
+      "summary": "Append API step"
+      "operationId": "appendStep"
+      "description": "SDK uploads an observed inbound API step with mutations/reads."
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+          "description": "Session id"
+      "responses":
+        "201":
+          "description": "Created step"
+          "content":
+            "application/json":
+              "schema": *a3
+        "400":
+          "description": "Bad request"
+          "content":
+            "application/json":
+              "schema": *a7
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "properties":
+                "source":
+                  "type": "string"
+                "browser":
+                  "type": "object"
+                  "additionalProperties": true
+                "request":
+                  "type": "object"
+                  "additionalProperties": true
+                "response":
+                  "type": "object"
+                  "additionalProperties": true
+                "mutations":
+                  "type": "array"
+                  "items":
+                    "type": "object"
+                    "additionalProperties": true
+                "reads":
+                  "type": "array"
+                  "items":
+                    "type": "object"
+                    "additionalProperties": true
+                "assertions":
+                  "type": "array"
+                  "items":
+                    "type": "object"
+                    "additionalProperties": true
+                "ignoreRules":
+                  "type": "array"
+                  "items":
+                    "type": "object"
+                    "additionalProperties": true
+  "/sessions/{id}/browser-steps":
+    "post":
+      "tags":
+        - "Sessions"
+      "summary": "Append browser step"
+      "operationId": "appendBrowserStep"
+      "description": "Capture a browser UI action into the live Record session (recorder only)."
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+          "description": "Session id"
+      "responses":
+        "201":
+          "description": "Created step"
+          "content":
+            "application/json":
+              "schema": *a3
+        "400":
+          "description": "Bad request"
+          "content":
+            "application/json":
+              "schema": *a7
+        "403":
+          "description": "Only the recorder can append"
+          "content":
+            "application/json":
+              "schema": *a7
+        "404":
+          "description": "Session not found"
+          "content":
+            "application/json":
+              "schema": *a7
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "required":
+                - "type"
+              "properties":
+                "type":
+                  "type": "string"
+                  "enum":
+                    - "navigate"
+                    - "click"
+                    - "fill"
+                    - "select"
+                    - "submit"
+                    - "wait"
+                    - "assert_text"
+                    - "keydown"
+                "url":
+                  "type": "string"
+                "selector":
+                  "type": "string"
+                "value":
+                  "type": "string"
+                "label":
+                  "type": "string"
+                "timestamp":
+                  "type": "string"
+                  "format": "date-time"
+  "/sessions/{id}/stop":
+    "post":
+      "tags":
+        - "Sessions"
+      "summary": "Stop session"
+      "operationId": "stopSession"
+      "description": "Stops recording and releases the checked-out sandbox when present."
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+          "description": "Session id"
+      "responses":
+        "200":
+          "description": "Stopped session"
+          "content":
+            "application/json":
+              "schema": *a14
+        "404":
+          "description": "Not found"
+          "content":
+            "application/json":
+              "schema": *a7
+  "/sessions/{id}/save-case":
+    "post":
+      "tags":
+        - "Sessions"
+      "summary": "Save session as case"
+      "operationId": "saveCase"
+      "description": "Persists the session as a project-shared case. Optionally scrubs PII per policy.
+        Only the recorder may save a live session."
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+          "description": "Session id"
+      "responses":
+        "201":
+          "description": "Created case"
+          "content":
+            "application/json":
+              "schema": *a13
+        "400":
+          "description": "Bad request"
+          "content":
+            "application/json":
+              "schema": *a7
+        "403":
+          "description": "Only the recorder can save"
+          "content":
+            "application/json":
+              "schema": *a7
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "required":
+                - "name"
+              "properties":
+                "name":
+                  "type": "string"
+                  "example": "junnu-latte-checkout"
+                "suiteId":
+                  "type": "string"
+                "tags":
+                  "type": "array"
+                  "items":
+                    "type": "string"
+  "/projects/{id}/runs":
+    "post":
+      "tags":
+        - "Runs"
+      "summary": "Start run"
+      "operationId": "startRun"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "example": "demo-coffee"
+          "description": "Project id"
+      "responses":
+        "201":
+          "description": "Created run"
+          "content":
+            "application/json":
+              "schema": *a15
+        "400":
+          "description": "Bad request"
+          "content":
+            "application/json":
+              "schema": *a7
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "required":
+                - "caseId"
+              "properties":
+                "caseId":
+                  "type": "string"
+                "baselineVersion":
+                  "type": "integer"
+                "mode":
+                  "type": "string"
+                  "enum":
+                    - "record"
+                    - "verify"
+                  "default": "verify"
+  "/runs":
+    "get":
+      "tags":
+        - "Runs"
+      "summary": "List runs"
+      "operationId": "listRuns"
+      "parameters":
+        - "name": "projectId"
+          "in": "query"
+          "schema":
+            "type": "string"
+        - "name": "caseId"
+          "in": "query"
+          "schema":
+            "type": "string"
+      "responses":
+        "200":
+          "description": "OK"
+          "content":
+            "application/json":
+              "schema":
+                "type": "array"
+                "items": *a15
+  "/runs/{id}":
+    "get":
+      "tags":
+        - "Runs"
+      "summary": "Get run"
+      "operationId": "getRun"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+          "description": "Run id"
+      "responses":
+        "200":
+          "description": "Run"
+          "content":
+            "application/json":
+              "schema": *a15
+        "404":
+          "description": "Not found"
+          "content":
+            "application/json":
+              "schema": *a7
+  "/runs/{id}/steps":
+    "post":
+      "tags":
+        - "Runs"
+      "summary": "Append run step result"
+      "operationId": "appendRunStep"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+          "description": "Run id"
+      "responses":
+        "201":
+          "description": "Updated run"
+          "content":
+            "application/json":
+              "schema": *a15
+        "400":
+          "description": "Bad request"
+          "content":
+            "application/json":
+              "schema": *a7
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "properties":
+                "stepId":
+                  "type": "string"
+                "order":
+                  "type": "integer"
+                "passed":
+                  "type": "boolean"
+                "diffs":
+                  "type": "array"
+                  "items":
+                    "type": "object"
+                    "additionalProperties": true
+                "actual": {}
+  "/runs/{id}/finish":
+    "post":
+      "tags":
+        - "Runs"
+      "summary": "Finish run"
+      "operationId": "finishRun"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+          "description": "Run id"
+      "responses":
+        "200":
+          "description": "Finished run"
+          "content":
+            "application/json":
+              "schema": *a15
+        "404":
+          "description": "Not found"
+          "content":
+            "application/json":
+              "schema": *a7
+      "requestBody":
+        "required": false
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "properties":
+                "status":
+                  "type": "string"
+                  "enum":
+                    - "pending"
+                    - "running"
+                    - "passed"
+                    - "failed"
+                    - "error"
+  "/projects/{id}/verify-live":
+    "post":
+      "tags":
+        - "Verify"
+      "summary": "Verify-live orchestration"
+      "operationId": "verifyLive"
+      "description": "Orchestrates verify-live against a target app URL. Checks out a sandbox (default
+        `warm_pool`), replays case steps with `x-alibi-mode: verify` and sandbox headers, then
+        finishes the run. The SDK restores baseline and diffs mutations on the target."
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "example": "demo-coffee"
+          "description": "Project id"
+      "responses":
+        "201":
+          "description": "Run + replay + sandbox"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "properties":
+                  "run": *a15
+                  "replay":
+                    "type": "array"
+                    "items":
+                      "type": "object"
+                      "properties":
+                        "stepOrder":
+                          "type": "integer"
+                        "path":
+                          "type": "string"
+                        "status":
+                          "type": "integer"
+                        "error":
+                          "type": "string"
+                        "sandboxId":
+                          "type": "string"
+                  "sandbox": *a4
+        "400":
+          "description": "Bad request"
+          "content":
+            "application/json":
+              "schema": *a7
+        "404":
+          "description": "Project or case not found"
+          "content":
+            "application/json":
+              "schema": *a7
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "required":
+                - "caseId"
+                - "targetBaseUrl"
+              "properties":
+                "caseId":
+                  "type": "string"
+                "targetBaseUrl":
+                  "type": "string"
+                  "example": "http://127.0.0.1:4200"
+                "baselineVersion":
+                  "type": "integer"
+                "isolationMode": *a5
+                "sandboxHeader":
+                  "type": "string"
+                  "default": "x-alibi-sandbox"
+      "x-codeSamples":
+        - "lang": "curl"
+          "source": "curl -s -X POST http://127.0.0.1:4100/api/projects/demo-coffee/verify-live \\
+
+            \  -H 'content-type: application/json' -H 'x-alibi-api-key: laddu-key-demo' \\
+
+            \  -d '{\"caseId\":\"CASE_ID\",\"targetBaseUrl\":\"http://127.0.0.1:4200\"}'"
+  "/projects/{id}/ci/verify":
+    "post":
+      "tags":
+        - "CI"
+      "summary": "Enqueue CI verify job"
+      "operationId": "enqueueCiVerify"
+      "description": "`mode` defaults to `immediate` (run now). Use `queued` to batch later via `/ci/batch`."
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "example": "demo-coffee"
+          "description": "Project id"
+      "responses":
+        "201":
+          "description": "Job (finished when immediate)"
+          "content":
+            "application/json":
+              "schema": *a16
+        "400":
+          "description": "Bad request"
+          "content":
+            "application/json":
+              "schema": *a7
+        "404":
+          "description": "Project not found"
+          "content":
+            "application/json":
+              "schema": *a7
+      "requestBody":
+        "required": false
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "properties":
+                "mode":
+                  "type": "string"
+                  "enum":
+                    - "immediate"
+                    - "queued"
+                "caseIds":
+                  "type": "array"
+                  "items":
+                    "type": "string"
+                "trigger":
+                  "type": "object"
+                  "additionalProperties": true
+                "runIds":
+                  "type": "array"
+                  "items":
+                    "type": "string"
+                  "description": "Optional existing run ids for immediate finalize"
+  "/projects/{id}/ci/jobs":
+    "get":
+      "tags":
+        - "CI"
+      "summary": "List CI jobs"
+      "operationId": "listCiJobs"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "example": "demo-coffee"
+          "description": "Project id"
+        - "name": "status"
+          "in": "query"
+          "schema":
+            "type": "string"
+            "enum":
+              - "queued"
+              - "running"
+              - "passed"
+              - "failed"
+              - "cancelled"
+              - "error"
+      "responses":
+        "200":
+          "description": "OK"
+          "content":
+            "application/json":
+              "schema":
+                "type": "array"
+                "items": *a16
+  "/ci/jobs/{id}":
+    "get":
+      "tags":
+        - "CI"
+      "summary": "Get CI job"
+      "operationId": "getCiJob"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+          "description": "CI job id"
+      "responses":
+        "200":
+          "description": "Job"
+          "content":
+            "application/json":
+              "schema": *a16
+        "404":
+          "description": "Not found"
+          "content":
+            "application/json":
+              "schema": *a7
+  "/ci/jobs/{id}/finalize":
+    "post":
+      "tags":
+        - "CI"
+      "summary": "Finalize CI job"
+      "operationId": "finalizeCiJob"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+          "description": "CI job id"
+      "responses":
+        "200":
+          "description": "Finalized job"
+          "content":
+            "application/json":
+              "schema": *a16
+        "400":
+          "description": "Bad request"
+          "content":
+            "application/json":
+              "schema": *a7
+      "requestBody":
+        "required": false
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "properties":
+                "status":
+                  "type": "string"
+                  "enum":
+                    - "queued"
+                    - "running"
+                    - "passed"
+                    - "failed"
+                    - "cancelled"
+                    - "error"
+  "/ci/batch":
+    "post":
+      "tags":
+        - "CI"
+      "summary": "Run queued batch"
+      "operationId": "runQueuedBatch"
+      "parameters": []
+      "responses":
+        "201":
+          "description": "Batch result"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "additionalProperties": true
+      "requestBody":
+        "required": false
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "properties":
+                "projectId":
+                  "type": "string"
+                "batchId":
+                  "type": "string"
+  "/ci/jobs/{id}/junit":
+    "get":
+      "tags":
+        - "CI"
+      "summary": "CI job JUnit XML"
+      "operationId": "getCiJunit"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+          "description": "CI job id"
+      "responses":
+        "200":
+          "description": "JUnit XML"
+          "content":
+            "application/xml":
+              "schema":
+                "type": "string"
+        "404":
+          "description": "Not found"
+          "content":
+            "application/json":
+              "schema": *a7
+  "/ci/jobs/{id}/sarif":
+    "get":
+      "tags":
+        - "CI"
+      "summary": "CI job SARIF"
+      "operationId": "getCiSarif"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+          "description": "CI job id"
+      "responses":
+        "200":
+          "description": "SARIF JSON"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "additionalProperties": true
+        "404":
+          "description": "Not found"
+          "content":
+            "application/json":
+              "schema": *a7
+  "/hosted/template":
+    "get":
+      "tags":
+        - "Hosted"
+      "summary": "Get hosted env template"
+      "operationId": "getHostedTemplate"
+      "parameters": []
+      "responses":
+        "200":
+          "description": "OK"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "additionalProperties": true
+  "/projects/{id}/hosted-envs":
+    "get":
+      "tags":
+        - "Hosted"
+      "summary": "List hosted environments"
+      "operationId": "listHostedEnvs"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "example": "demo-coffee"
+          "description": "Project id"
+      "responses":
+        "200":
+          "description": "Environments"
+          "content":
+            "application/json":
+              "schema":
+                "type": "array"
+                "items": *a17
+        "404":
+          "description": "Project not found"
+          "content":
+            "application/json":
+              "schema": *a7
+    "post":
+      "tags":
+        - "Hosted"
+      "summary": "Create hosted environment"
+      "operationId": "createHostedEnv"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "example": "demo-coffee"
+          "description": "Project id"
+      "responses":
+        "201":
+          "description": "Created"
+          "content":
+            "application/json":
+              "schema": *a17
+        "400":
+          "description": "Bad request"
+          "content":
+            "application/json":
+              "schema": *a7
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "properties":
+                "name":
+                  "type": "string"
+                "provider":
+                  "type": "string"
+                  "enum":
+                    - "compose"
+                    - "managed"
+                    - "byo"
+                "region":
+                  "type": "string"
+                "isolationMode": *a5
+                "config":
+                  "type": "object"
+                  "additionalProperties": true
+                "endpoints":
+                  "type": "object"
+                  "additionalProperties":
+                    "type": "string"
+  "/hosted-envs/{id}":
+    "get":
+      "tags":
+        - "Hosted"
+      "summary": "Get hosted environment"
+      "operationId": "getHostedEnv"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+          "description": "Hosted env id"
+      "responses":
+        "200":
+          "description": "Environment"
+          "content":
+            "application/json":
+              "schema": *a17
+        "404":
+          "description": "Not found"
+          "content":
+            "application/json":
+              "schema": *a7
+  "/hosted-envs/{id}/provision":
+    "post":
+      "tags":
+        - "Hosted"
+      "summary": "Provision hosted environment"
+      "operationId": "provisionHostedEnv"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+          "description": "Hosted env id"
+      "responses":
+        "200":
+          "description": "Provisioned"
+          "content":
+            "application/json":
+              "schema": *a17
+        "400":
+          "description": "Bad request"
+          "content":
+            "application/json":
+              "schema": *a7
+  "/hosted-envs/{id}/stop":
+    "post":
+      "tags":
+        - "Hosted"
+      "summary": "Stop hosted environment"
+      "operationId": "stopHostedEnv"
+      "parameters":
+        - "name": "id"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+          "description": "Hosted env id"
+      "responses":
+        "200":
+          "description": "Stopped"
+          "content":
+            "application/json":
+              "schema": *a17
+        "400":
+          "description": "Bad request"
+          "content":
+            "application/json":
+              "schema": *a7

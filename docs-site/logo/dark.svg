@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 36" fill="none">
+  <rect x="2" y="4" width="28" height="28" rx="7" fill="#1A9A76"/>
+  <path d="M10 22.5V13.5h3.2l3.1 7.2h.1l3.1-7.2H23V22.5h-2.4v-6.3h-.1l-2.9 6.3h-2.2l-2.9-6.3h-.1v6.3H10z" fill="#083D30"/>
+  <text x="40" y="24" font-family="Avenir Next, Segoe UI, Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#F4FFF9">Alibi.AI</text>
+</svg>

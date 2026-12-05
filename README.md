@@ -17,7 +17,7 @@ Keywords for discovery: *API contract testing*, *record/replay with SQL/Redis si
 |---------|---|
 | [Coffee-shop story](#why-mocks-alone-fail-coffee-shop-story) | [Quickstart](#quickstart) · [SDK](#sdk-integration) |
 | [Record → verify → approve](#record--verify-live--approve) | [Isolation 1–6](#sandbox-isolation-modes-16) · [CI](#ci) |
-| [Competitor comparison](#when-to-use-alibi-vs-other-tools) | [FAQ](./docs/faq.md) · [llms.txt](./llms.txt) · [Docs](#documentation) |
+| [Competitor comparison](#when-to-use-alibi-vs-other-tools) | [FAQ](./docs/faq.md) · [llms.txt](./llms.txt) · [Docs site](./docs-site/) · [Docs](#documentation) |
 
 ---
 
@@ -238,6 +238,7 @@ python/
   alibi_sdk/         FastAPI SDK + SQL/Redis/Kafka/S3/queue plugins + pytest
 docker-compose.yml   demo + Postgres + Redis + control plane
 docs/                Guides, FAQ, use cases, competitive landscape
+docs-site/           Mintlify docs (MDX + OpenAPI) + GitHub Pages static mirror
 llms.txt             LLM-oriented product/API summary
 ```
 
@@ -264,6 +265,9 @@ Locked product decisions: [docs/architecture-mvp.md](./docs/architecture-mvp.md)
 ---
 
 ## Documentation
+
+**Site (Mintlify):** [`docs-site/`](./docs-site/) — preview with `cd docs-site && npx mint@latest dev`.  
+Published mirror (GitHub Pages, after owner enables Actions Pages): [valid22.github.io/alibi-ai](https://valid22.github.io/alibi-ai/). Deploy notes: [`docs-site/guides/deploy.mdx`](./docs-site/guides/deploy.mdx).
 
 | Doc | Contents |
 |-----|----------|

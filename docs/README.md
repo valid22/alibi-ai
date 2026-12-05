@@ -2,6 +2,8 @@
 
 Stable entry points for humans and LLMs. Start with the short “what is Alibi” blurb in the root [README](../README.md) or [llms.txt](../llms.txt).
 
+**Published docs site (Mintlify):** [docs-site/](../docs-site/) — local preview `cd docs-site && npx mint@latest dev`. GitHub Pages mirror: `https://valid22.github.io/alibi-ai/` (enable Actions Pages once; see [deploy guide](../docs-site/guides/deploy.mdx)).
+
 | Doc | Contents |
 |-----|----------|
 | [Developer quickstart](./developer-quickstart.md) | Numbered `docker compose` + record → verify |
