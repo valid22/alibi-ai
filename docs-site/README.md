@@ -30,8 +30,11 @@ node scripts/generate-openapi.mjs
 node scripts/build-static.mjs
 ```
 
-Output: flat `_site/` (homepage at `_site/index.html`). Absolute links use prefix `/alibi-ai` because project Pages mounts the artifact at `https://valid22.github.io/alibi-ai/`. Deploy via `.github/workflows/docs-pages.yml`.
+Output: flat `_site/` (homepage at `_site/index.html`) plus `CNAME` → `alibi.itsdote.tech`. Links are path-relative so both mounts work:
 
-Owner one-time step: repo **Settings → Pages → Source: GitHub Actions**.
+- `https://valid22.github.io/alibi-ai/`
+- `https://alibi.itsdote.tech/`
 
-See [Deploy the docs](./guides/deploy.mdx).
+Deploy via `.github/workflows/docs-pages.yml`.
+
+Owner: **Settings → Pages → Source: GitHub Actions**, then custom domain + DNS (see [Deploy the docs](./guides/deploy.mdx)).

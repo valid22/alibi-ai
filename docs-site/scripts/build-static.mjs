@@ -2,7 +2,13 @@
 /**
  * Free static mirror of the Mintlify docs for GitHub Pages.
  * Renders MDX as Markdown→HTML (strips common Mintlify JSX), embeds Swagger UI for OpenAPI.
- * Base path defaults to /alibi-ai for project Pages.
+ *
+ * Dual hosting (no redirect loops):
+ * - Project Pages: https://valid22.github.io/alibi-ai/  (artifact mounted at /alibi-ai/)
+ * - Custom domain: https://alibi.itsdote.tech/          (artifact mounted at /)
+ *
+ * Links/assets are path-relative to each page so both mounts work without rewriting.
+ * Do NOT nest _site/alibi-ai/ or emit meta-refresh to /alibi-ai/.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -12,7 +18,9 @@ import { createRequire } from "node:module";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, "..");
 const outDir = path.join(root, "_site");
-const basePath = (process.env.DOCS_BASE_PATH || "/alibi-ai").replace(/\/$/, "");
+const customDomain = (
+  process.env.DOCS_CUSTOM_DOMAIN || "alibi.itsdote.tech"
+).trim();
 const require = createRequire(import.meta.url);
 
 function loadMarked() {
@@ -54,14 +62,34 @@ function parseFrontmatter(raw) {
   return { meta, body };
 }
 
-function stripMdx(body) {
+/** Page slug → depth (# of directories under site root). index → 0. */
+function slugDepth(slug) {
+  if (!slug || slug === "index") return 0;
+  return slug.split("/").filter(Boolean).length;
+}
+
+/** Relative href from one page slug to another (both directory index pages). */
+function hrefBetween(fromSlug, toSlug) {
+  const depth = slugDepth(fromSlug === "index" ? "" : fromSlug);
+  const prefix = depth === 0 ? "" : "../".repeat(depth);
+  if (!toSlug || toSlug === "index") return prefix || "./";
+  return `${prefix}${toSlug}/`;
+}
+
+/** Relative href from page slug to a root asset (favicon, openapi file, …). */
+function assetHref(fromSlug, assetPath) {
+  const depth = slugDepth(fromSlug === "index" ? "" : fromSlug);
+  const prefix = depth === 0 ? "" : "../".repeat(depth);
+  return `${prefix}${assetPath.replace(/^\//, "")}`;
+}
+
+function stripMdx(body, fromSlug) {
   let s = body;
-  // Columns / Card → markdown list-ish
   s = s.replace(/<Columns[^>]*>/g, "").replace(/<\/Columns>/g, "");
   s = s.replace(
     /<Card\s+title="([^"]+)"[^>]*href="([^"]+)"[^>]*>\s*([\s\S]*?)\s*<\/Card>/g,
     (_m, title, href, text) => {
-      const h = href.startsWith("/") ? `${basePath}${href}` : href;
+      const h = siteLink(fromSlug, href);
       return `\n### [${title}](${h})\n\n${text.trim()}\n`;
     },
   );
@@ -75,27 +103,33 @@ function stripMdx(body) {
   return s;
 }
 
-function rewriteRootLinks(html) {
-  // marked emits href="/path"; project Pages needs href="/alibi-ai/path"
-  if (!basePath) return html;
-  return html.replace(
-    /href="\/(?!\/)([^"]*)"/g,
-    (_m, pathPart) => {
-      if (pathPart.startsWith(basePath.slice(1) + "/") || pathPart === basePath.slice(1)) {
-        return `href="/${pathPart}"`;
-      }
-      return `href="${basePath}/${pathPart}"`;
-    },
-  );
+/** Map a docs-site root path (/guides/foo) or relative href to a page-relative URL. */
+function siteLink(fromSlug, href) {
+  if (!href || href.startsWith("http") || href.startsWith("#") || href.startsWith("mailto:")) {
+    return href;
+  }
+  if (!href.startsWith("/")) return href;
+  let clean = href.replace(/\/$/, "");
+  // Drop accidental project base if present in source MDX
+  if (clean === "/alibi-ai" || clean.startsWith("/alibi-ai/")) {
+    clean = clean.slice("/alibi-ai".length) || "/";
+  }
+  if (clean === "/" || clean === "") return hrefBetween(fromSlug, "index");
+  return hrefBetween(fromSlug, clean.replace(/^\//, ""));
 }
 
-function mdToHtml(md) {
+function rewriteMarkdownLinks(html, fromSlug) {
+  return html.replace(/href="(\/[^"]*)"/g, (_m, abs) => {
+    return `href="${siteLink(fromSlug, abs)}"`;
+  });
+}
+
+function mdToHtml(md, fromSlug) {
   const marked = loadMarked();
   let html;
   if (marked?.marked) html = marked.marked.parse(md);
   else if (typeof marked === "function") html = marked(md);
   else {
-    // Minimal fallback
     html = md
       .split(/\n\n+/)
       .map((block) => {
@@ -112,40 +146,39 @@ function mdToHtml(md) {
             .map((r, i) => {
               const cells = r.split("|").slice(1, -1).map((c) => c.trim());
               const tag = i === 0 ? "th" : "td";
-              return `<tr>${cells.map((c) => `<${tag}>${inline(c)}</${tag}>`).join("")}</tr>`;
+              return `<tr>${cells.map((c) => `<${tag}>${inline(c, fromSlug)}</${tag}>`).join("")}</tr>`;
             })
             .join("");
           return `<table>${table}</table>`;
         }
-        if (/^### /.test(t)) return `<h3>${inline(t.slice(4))}</h3>`;
-        if (/^## /.test(t)) return `<h2>${inline(t.slice(3))}</h2>`;
-        if (/^# /.test(t)) return `<h1>${inline(t.slice(2))}</h1>`;
+        if (/^### /.test(t)) return `<h3>${inline(t.slice(4), fromSlug)}</h3>`;
+        if (/^## /.test(t)) return `<h2>${inline(t.slice(3), fromSlug)}</h2>`;
+        if (/^# /.test(t)) return `<h1>${inline(t.slice(2), fromSlug)}</h1>`;
         if (/^- /.test(t)) {
           return `<ul>${t
             .split("\n")
-            .map((l) => `<li>${inline(l.replace(/^- /, ""))}</li>`)
+            .map((l) => `<li>${inline(l.replace(/^- /, ""), fromSlug)}</li>`)
             .join("")}</ul>`;
         }
         if (/^\d+\. /.test(t)) {
           return `<ol>${t
             .split("\n")
-            .map((l) => `<li>${inline(l.replace(/^\d+\. /, ""))}</li>`)
+            .map((l) => `<li>${inline(l.replace(/^\d+\. /, ""), fromSlug)}</li>`)
             .join("")}</ol>`;
         }
-        return `<p>${inline(t).replace(/\n/g, "<br/>")}</p>`;
+        return `<p>${inline(t, fromSlug).replace(/\n/g, "<br/>")}</p>`;
       })
       .join("\n");
   }
-  return rewriteRootLinks(html);
+  return rewriteMarkdownLinks(html, fromSlug);
 }
 
-function inline(s) {
+function inline(s, fromSlug) {
   return escapeHtml(s)
     .replace(/`([^`]+)`/g, "<code>$1</code>")
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, text, href) => {
-      const h = href.startsWith("/") ? `${basePath}${href}` : href;
-      return `<a href="${h}">${text}</a>`;
+      return `<a href="${siteLink(fromSlug, href)}">${text}</a>`;
     });
 }
 
@@ -157,7 +190,7 @@ function escapeHtml(s) {
     .replace(/"/g, "&quot;");
 }
 
-function navFromDocs() {
+function navItems(fromSlug) {
   const items = [];
   const tabs = docsJson.navigation?.tabs || [];
   for (const tab of tabs) {
@@ -165,14 +198,20 @@ function navFromDocs() {
       items.push({ type: "heading", label: group.group });
       for (const page of group.pages || []) {
         if (typeof page === "string") {
-          items.push({ type: "link", label: pageLabel(page), href: pageHref(page) });
+          items.push({
+            type: "link",
+            label: pageLabel(page),
+            slug: page === "index" ? "index" : page,
+            href: hrefBetween(fromSlug, page === "index" ? "index" : page),
+          });
         }
       }
       if (group.openapi) {
         items.push({
           type: "link",
           label: "OpenAPI (Swagger UI)",
-          href: `${basePath}/api/swagger/`,
+          slug: "api/swagger",
+          href: hrefBetween(fromSlug, "api/swagger"),
         });
       }
     }
@@ -197,19 +236,17 @@ function pageLabel(page) {
   return map[page] || page.split("/").pop();
 }
 
-function pageHref(page) {
-  if (page === "index") return `${basePath}/`;
-  return `${basePath}/${page}/`;
-}
-
-function layout({ title, description, content, activeHref }) {
-  const nav = navFromDocs()
+function layout({ title, description, content, fromSlug, activeSlug }) {
+  const nav = navItems(fromSlug)
     .map((item) => {
       if (item.type === "heading") return `<div class="nav-h">${escapeHtml(item.label)}</div>`;
-      const active = item.href === activeHref ? " active" : "";
+      const active = item.slug === activeSlug ? " active" : "";
       return `<a class="nav-a${active}" href="${item.href}">${escapeHtml(item.label)}</a>`;
     })
     .join("\n");
+
+  const favicon = assetHref(fromSlug, "favicon.svg");
+  const home = hrefBetween(fromSlug, "index");
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -218,7 +255,7 @@ function layout({ title, description, content, activeHref }) {
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>${escapeHtml(title)} · Alibi.AI</title>
   <meta name="description" content="${escapeHtml(description || "")}" />
-  <link rel="icon" href="${basePath}/favicon.svg" />
+  <link rel="icon" href="${favicon}" />
   <style>
     :root {
       --bg: #eef3f1;
@@ -297,11 +334,11 @@ function layout({ title, description, content, activeHref }) {
 <body>
   <div class="wrap">
     <aside>
-      <a class="brand" href="${basePath}/">Alibi.AI</a>
+      <a class="brand" href="${home}">Alibi.AI</a>
       ${nav}
     </aside>
     <main>
-      <div class="banner">Static GitHub Pages mirror · full Mintlify preview via <code>npx mint@latest dev</code> in <code>docs-site/</code></div>
+      <div class="banner">Static GitHub Pages mirror · also <code>${escapeHtml(customDomain)}</code> · Mintlify preview: <code>npx mint@latest dev</code></div>
       ${content}
     </main>
   </div>
@@ -329,16 +366,17 @@ function buildPages() {
   for (const file of files) {
     const rel = path.relative(root, file).replace(/\\/g, "/");
     const slug = rel.replace(/\.mdx?$/, "").replace(/\/index$/, "");
+    const fromSlug = slug === "index" ? "index" : slug;
     const raw = fs.readFileSync(file, "utf8");
     const { meta, body } = parseFrontmatter(raw);
-    const htmlBody = mdToHtml(stripMdx(body));
+    const htmlBody = mdToHtml(stripMdx(body, fromSlug), fromSlug);
     const title = meta.title || slug;
-    const href = slug === "index" ? `${basePath}/` : `${basePath}/${slug}/`;
     const page = layout({
       title,
       description: meta.description,
       content: `<h1>${escapeHtml(title)}</h1>\n${htmlBody}`,
-      activeHref: href,
+      fromSlug,
+      activeSlug: fromSlug,
     });
     if (slug === "index") writePage("", page);
     else writePage(slug, page);
@@ -355,19 +393,23 @@ function buildSwagger() {
   const yaml = path.join(root, "openapi", "control-plane.yaml");
   if (fs.existsSync(yaml)) copyFile(yaml, path.join(outDir, "openapi", "control-plane.yaml"));
 
+  const fromSlug = "api/swagger";
+  const specHref = assetHref(fromSlug, "openapi/control-plane.json");
+  const yamlHref = assetHref(fromSlug, "openapi/control-plane.yaml");
   const html = layout({
     title: "Control plane OpenAPI",
     description: "Swagger UI for the Alibi control-plane API",
-    activeHref: `${basePath}/api/swagger/`,
+    fromSlug,
+    activeSlug: "api/swagger",
     content: `
       <h1>Control plane OpenAPI</h1>
-      <p>Interactive reference for all <strong>57</strong> routes under <code>/api</code>. Spec: <a href="${basePath}/openapi/control-plane.yaml">control-plane.yaml</a>.</p>
+      <p>Interactive reference for all <strong>57</strong> routes under <code>/api</code>. Spec: <a href="${yamlHref}">control-plane.yaml</a>.</p>
       <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css" />
       <div id="swagger-ui"></div>
       <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
       <script>
         window.ui = SwaggerUIBundle({
-          url: '${basePath}/openapi/control-plane.json',
+          url: '${specHref}',
           dom_id: '#swagger-ui',
           presets: [SwaggerUIBundle.presets.apis],
           layout: 'BaseLayout'
@@ -389,19 +431,21 @@ function copyAssets() {
       copyFile(path.join(logoDir, f), path.join(outDir, "logo", f));
     }
   }
+  // GitHub Pages custom domain (served at site root for that hostname)
+  if (customDomain) {
+    fs.writeFileSync(path.join(outDir, "CNAME"), `${customDomain}\n`);
+  }
 }
 
 function main() {
   fs.rmSync(outDir, { recursive: true, force: true });
   ensureDir(outDir);
-  // GitHub project Pages already mounts the artifact at /<repo>/ (e.g. /alibi-ai/).
-  // Write pages flat into _site/ so _site/index.html is https://…/alibi-ai/.
-  // Keep DOCS_BASE_PATH=/alibi-ai only for absolute link/asset prefixes — do NOT nest
-  // another alibi-ai/ folder or emit a meta-refresh to /alibi-ai/ (that loops forever).
   buildPages();
   buildSwagger();
   copyAssets();
-  console.log(`Built static site → ${outDir} (link base ${basePath || "/"})`);
+  console.log(
+    `Built static site → ${outDir} (relative links; CNAME=${customDomain || "(none)"})`,
+  );
 }
 
 main();
