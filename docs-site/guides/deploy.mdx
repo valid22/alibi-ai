@@ -44,10 +44,15 @@ No Mintlify credentials are required for Option B. Rebuilds run on pushes that c
 ```bash
 cd docs-site
 node scripts/generate-openapi.mjs   # refresh OpenAPI from inventory
-node scripts/build-static.mjs       # writes _site/ with base path /alibi-ai
-python3 -m http.server 4173 --directory _site --bind 127.0.0.1
+node scripts/build-static.mjs       # flat _site/; links use prefix /alibi-ai
+# Simulate project Pages (artifact root == /alibi-ai/):
+rm -rf /tmp/alibi-pages && mkdir -p /tmp/alibi-pages/alibi-ai
+cp -a _site/. /tmp/alibi-pages/alibi-ai/
+python3 -m http.server 4173 --directory /tmp/alibi-pages --bind 127.0.0.1
 # open http://127.0.0.1:4173/alibi-ai/
 ```
+
+Do **not** nest another `alibi-ai/` folder inside the Pages artifact or add a meta-refresh to `/alibi-ai/` — GitHub already serves the artifact at that path, and a refresh there loops forever.
 
 ## Regenerate OpenAPI
 

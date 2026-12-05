@@ -60,7 +60,10 @@ function stripMdx(body) {
   s = s.replace(/<Columns[^>]*>/g, "").replace(/<\/Columns>/g, "");
   s = s.replace(
     /<Card\s+title="([^"]+)"[^>]*href="([^"]+)"[^>]*>\s*([\s\S]*?)\s*<\/Card>/g,
-    (_m, title, href, text) => `\n### [${title}](${href})\n\n${text.trim()}\n`,
+    (_m, title, href, text) => {
+      const h = href.startsWith("/") ? `${basePath}${href}` : href;
+      return `\n### [${title}](${h})\n\n${text.trim()}\n`;
+    },
   );
   s = s.replace(/<\/?Card[^>]*>/g, "");
   s = s.replace(/<\/?(Note|Info|Warning|Check|Danger|Tip)[^>]*>/g, (tag) => {
@@ -72,50 +75,68 @@ function stripMdx(body) {
   return s;
 }
 
+function rewriteRootLinks(html) {
+  // marked emits href="/path"; project Pages needs href="/alibi-ai/path"
+  if (!basePath) return html;
+  return html.replace(
+    /href="\/(?!\/)([^"]*)"/g,
+    (_m, pathPart) => {
+      if (pathPart.startsWith(basePath.slice(1) + "/") || pathPart === basePath.slice(1)) {
+        return `href="/${pathPart}"`;
+      }
+      return `href="${basePath}/${pathPart}"`;
+    },
+  );
+}
+
 function mdToHtml(md) {
   const marked = loadMarked();
-  if (marked?.marked) return marked.marked.parse(md);
-  if (typeof marked === "function") return marked(md);
-  // Minimal fallback
-  return md
-    .split(/\n\n+/)
-    .map((block) => {
-      const t = block.trim();
-      if (!t) return "";
-      if (t.startsWith("```")) {
-        const lines = t.split("\n");
-        const code = lines.slice(1, -1).join("\n");
-        return `<pre><code>${escapeHtml(code)}</code></pre>`;
-      }
-      if (t.startsWith("|")) {
-        const rows = t.split("\n").filter((r) => !/^\|[\s-|]+\|$/.test(r));
-        const html = rows
-          .map((r, i) => {
-            const cells = r.split("|").slice(1, -1).map((c) => c.trim());
-            const tag = i === 0 ? "th" : "td";
-            return `<tr>${cells.map((c) => `<${tag}>${inline(c)}</${tag}>`).join("")}</tr>`;
-          })
-          .join("");
-        return `<table>${html}</table>`;
-      }
-      if (/^### /.test(t)) return `<h3>${inline(t.slice(4))}</h3>`;
-      if (/^## /.test(t)) return `<h2>${inline(t.slice(3))}</h2>`;
-      if (/^# /.test(t)) return `<h1>${inline(t.slice(2))}</h1>`;
-      if (/^- /.test(t)) {
-        return `<ul>${t
-          .split("\n")
-          .map((l) => `<li>${inline(l.replace(/^- /, ""))}</li>`)
-          .join("")}</ul>`;
-      }
-      if (/^\d+\. /.test(t)) {
-        return `<ol>${t
-          .split("\n")
-          .map((l) => `<li>${inline(l.replace(/^\d+\. /, ""))}</li>`)
-          .join("")}</ol>`;
-      }
-      return `<p>${inline(t).replace(/\n/g, "<br/>")}</p>`;
-    })
-    .join("\n");
+  let html;
+  if (marked?.marked) html = marked.marked.parse(md);
+  else if (typeof marked === "function") html = marked(md);
+  else {
+    // Minimal fallback
+    html = md
+      .split(/\n\n+/)
+      .map((block) => {
+        const t = block.trim();
+        if (!t) return "";
+        if (t.startsWith("```")) {
+          const lines = t.split("\n");
+          const code = lines.slice(1, -1).join("\n");
+          return `<pre><code>${escapeHtml(code)}</code></pre>`;
+        }
+        if (t.startsWith("|")) {
+          const rows = t.split("\n").filter((r) => !/^\|[\s-|]+\|$/.test(r));
+          const table = rows
+            .map((r, i) => {
+              const cells = r.split("|").slice(1, -1).map((c) => c.trim());
+              const tag = i === 0 ? "th" : "td";
+              return `<tr>${cells.map((c) => `<${tag}>${inline(c)}</${tag}>`).join("")}</tr>`;
+            })
+            .join("");
+          return `<table>${table}</table>`;
+        }
+        if (/^### /.test(t)) return `<h3>${inline(t.slice(4))}</h3>`;
+        if (/^## /.test(t)) return `<h2>${inline(t.slice(3))}</h2>`;
+        if (/^# /.test(t)) return `<h1>${inline(t.slice(2))}</h1>`;
+        if (/^- /.test(t)) {
+          return `<ul>${t
+            .split("\n")
+            .map((l) => `<li>${inline(l.replace(/^- /, ""))}</li>`)
+            .join("")}</ul>`;
+        }
+        if (/^\d+\. /.test(t)) {
+          return `<ol>${t
+            .split("\n")
+            .map((l) => `<li>${inline(l.replace(/^\d+\. /, ""))}</li>`)
+            .join("")}</ol>`;
+        }
+        return `<p>${inline(t).replace(/\n/g, "<br/>")}</p>`;
+      })
+      .join("\n");
+  }
+  return rewriteRootLinks(html);
 }
 
 function inline(s) {
@@ -373,37 +394,14 @@ function copyAssets() {
 function main() {
   fs.rmSync(outDir, { recursive: true, force: true });
   ensureDir(outDir);
-  // When basePath is /alibi-ai, GitHub Pages project site serves from /alibi-ai/
-  // We write into _site/alibi-ai/ so the artifact root can be _site with nested base,
-  // OR write flat into _site and set Pages base — prefer nested for correct relative hosting.
-  const nested = basePath.replace(/^\//, "");
-  if (nested) {
-    // Rebuild with outDir pointing at nested path by temporarily swapping
-  }
+  // GitHub project Pages already mounts the artifact at /<repo>/ (e.g. /alibi-ai/).
+  // Write pages flat into _site/ so _site/index.html is https://…/alibi-ai/.
+  // Keep DOCS_BASE_PATH=/alibi-ai only for absolute link/asset prefixes — do NOT nest
+  // another alibi-ai/ folder or emit a meta-refresh to /alibi-ai/ (that loops forever).
   buildPages();
   buildSwagger();
   copyAssets();
-
-  // Move everything under base path folder for project Pages
-  if (basePath && basePath !== "") {
-    const nestedRoot = path.join(outDir, basePath.replace(/^\//, ""));
-    const tmp = path.join(root, "_site_tmp");
-    fs.rmSync(tmp, { recursive: true, force: true });
-    fs.renameSync(outDir, tmp);
-    ensureDir(nestedRoot);
-    // move contents of tmp into nestedRoot
-    for (const name of fs.readdirSync(tmp)) {
-      fs.renameSync(path.join(tmp, name), path.join(nestedRoot, name));
-    }
-    fs.rmSync(tmp, { recursive: true, force: true });
-    // root redirect
-    fs.writeFileSync(
-      path.join(outDir, "index.html"),
-      `<!DOCTYPE html><meta http-equiv="refresh" content="0;url=${basePath}/"><a href="${basePath}/">Alibi.AI docs</a>\n`,
-    );
-  }
-
-  console.log(`Built static site → ${outDir} (base ${basePath || "/"})`);
+  console.log(`Built static site → ${outDir} (link base ${basePath || "/"})`);
 }
 
 main();

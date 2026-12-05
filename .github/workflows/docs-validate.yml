@@ -50,5 +50,11 @@ jobs:
         working-directory: docs-site
         run: |
           npm run build:static
-          test -f _site/alibi-ai/index.html
-          test -f _site/alibi-ai/api/swagger/index.html
+          # Artifact is flat: Pages mounts _site at /alibi-ai/ (do not nest alibi-ai/)
+          test -f _site/index.html
+          test -f _site/api/swagger/index.html
+          test -f _site/getting-started/quickstart/index.html
+          # Guard against the meta-refresh loop that nested /alibi-ai/ under the artifact
+          ! grep -q 'http-equiv="refresh"' _site/index.html
+          grep -q 'href="/alibi-ai/' _site/index.html
+          test ! -d _site/alibi-ai
