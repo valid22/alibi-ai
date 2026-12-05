@@ -13,6 +13,14 @@ Install::
 
 Listeners honor the active sandbox binding (schema / search_path pin).
 
+**Commit awareness:** while a real SQLAlchemy transaction is open, mutation/read
+events are buffered per connection. They flush into the Alibi span buffer on the
+**outermost** ``commit`` (the one that persists) and are discarded on ``rollback``.
+Nested transactions / SAVEPOINTs do not flush: a nested rollback drops only events
+recorded after that SAVEPOINT; a nested release keeps them pending until the root
+commit. Outside a transaction (DBAPI autocommit isolation), events record
+immediately — the previous behavior.
+
 _Source:_ [`python/alibi_sdk/alibi_sdk/plugins/sqlalchemy_plugin.py`](https://github.com/valid22/alibi-ai/blob/main/python/alibi_sdk/alibi_sdk/plugins/sqlalchemy_plugin.py)
 
 ## `SQLAlchemyPlugin`
