@@ -50,5 +50,15 @@ jobs:
         working-directory: docs-site
         run: |
           npm run build:static
-          test -f _site/alibi-ai/index.html
-          test -f _site/alibi-ai/api/swagger/index.html
+          # Flat artifact: project Pages mounts at /alibi-ai/; custom domain at /
+          test -f _site/index.html
+          test -f _site/api/swagger/index.html
+          test -f _site/getting-started/quickstart/index.html
+          test -f _site/CNAME
+          grep -qx 'alibi.itsdote.tech' _site/CNAME
+          # Guard against the meta-refresh / nested-folder redirect loop
+          ! grep -q 'http-equiv="refresh"' _site/index.html
+          test ! -d _site/alibi-ai
+          # Relative links (work on both github.io/alibi-ai and custom domain root)
+          grep -q 'href="getting-started/quickstart/"' _site/index.html
+          grep -q 'href="../../getting-started/quickstart/"' _site/api/swagger/index.html
