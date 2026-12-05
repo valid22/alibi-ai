@@ -1,0 +1,207 @@
+---
+title: "alibi_sdk.plugins.sql"
+description: "Postgres plugin — generated from python/alibi_sdk source."
+---
+
+PostgreSQL plugin — sandbox schema isolation + query observation.
+
+Apps use ``plugin.execute`` / ``plugin.fetch`` (or the returned pool wrappers)
+so mutations and in-span reads land in the observation buffer.
+
+_Source:_ [`python/alibi_sdk/alibi_sdk/plugins/sql.py`](https://github.com/valid22/alibi-ai/blob/main/python/alibi_sdk/alibi_sdk/plugins/sql.py)
+
+## `PostgresPlugin`
+
+**Bases:** `Plugin`
+
+#### `__init__`
+
+```python
+def __init__(connection_string: Optional[str] = None, schema: str = 'alibi_sandbox', tables: Optional[Sequence[str]] = None) -> None
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `connection_string` | `Optional[str]` |
+| `schema` | `str` |
+| `tables` | `Optional[Sequence[str]]` |
+
+**Returns**
+
+`None`
+
+#### `active_schema`
+
+```python
+def active_schema() -> str
+```
+
+**Returns**
+
+`str`
+
+#### `active_connection_string`
+
+```python
+def active_connection_string() -> str
+```
+
+**Returns**
+
+`str`
+
+#### `connect`
+
+```python
+async def connect() -> Any
+```
+
+**Returns**
+
+`Any`
+
+#### `close`
+
+```python
+async def close() -> None
+```
+
+**Returns**
+
+`None`
+
+#### `ensure_schema`
+
+```python
+async def ensure_schema(pool: Any = None, schema: Optional[str] = None) -> None
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `pool` | `Any` |
+| `schema` | `Optional[str]` |
+
+**Returns**
+
+`None`
+
+#### `execute`
+
+```python
+async def execute(sql: str, *args: Any) -> str
+```
+
+Run a statement and record mutation observation when in a span.
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `sql` | `str` |
+
+**Returns**
+
+`str`
+
+#### `fetch`
+
+```python
+async def fetch(sql: str, *args: Any) -> list[dict[str, Any]]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `sql` | `str` |
+
+**Returns**
+
+`list[dict[str, Any]]`
+
+#### `fetchrow`
+
+```python
+async def fetchrow(sql: str, *args: Any) -> Optional[dict[str, Any]]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `sql` | `str` |
+
+**Returns**
+
+`Optional[dict[str, Any]]`
+
+#### `snapshot`
+
+```python
+async def snapshot(span: SpanContext) -> SnapshotHandle
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `span` | `SpanContext` |
+
+**Returns**
+
+`SnapshotHandle`
+
+#### `observe`
+
+```python
+async def observe(span: SpanContext) -> dict[str, Any]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `span` | `SpanContext` |
+
+**Returns**
+
+`dict[str, Any]`
+
+#### `restore`
+
+```python
+async def restore(span: SpanContext, handle: SnapshotHandle) -> None
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `span` | `SpanContext` |
+| `handle` | `SnapshotHandle` |
+
+**Returns**
+
+`None`
+
+### `create_postgres_plugin`
+
+```python
+def create_postgres_plugin(connection_string: Optional[str] = None, schema: str = 'alibi_sandbox', tables: Optional[Sequence[str]] = None) -> PostgresPlugin
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `connection_string` | `Optional[str]` |
+| `schema` | `str` |
+| `tables` | `Optional[Sequence[str]]` |
+
+**Returns**
+
+`PostgresPlugin`

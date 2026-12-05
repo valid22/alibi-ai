@@ -1,0 +1,50 @@
+---
+title: "@alibi/sdk-node/redaction"
+description: "Secret / PII redaction — generated from packages/sdk-node/src/redaction.ts."
+---
+
+Secret / PII redaction for bodies, SQL, and observation payloads.
+
+_Source:_ [`packages/sdk-node/src/redaction.ts`](https://github.com/valid22/alibi-ai/blob/main/packages/sdk-node/src/redaction.ts)
+
+## `redactSql`
+
+```ts
+export function redactSql(sql: string): string
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `sql` | `string` |
+
+## `redactValue`
+
+```ts
+export function redactValue(
+  value: unknown,
+  opts?: { extraPaths?: Iterable<string>; path?: string },
+): unknown
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `value` | `unknown` |
+| `opts` | `\{ extraPaths?: Iterable<string>; path?: string \}` |
+
+## `redactHeaders`
+
+```ts
+export function redactHeaders(
+  headers: Record<string, string>,
+): Record<string, string>
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `headers` | `Record<string, string>` |

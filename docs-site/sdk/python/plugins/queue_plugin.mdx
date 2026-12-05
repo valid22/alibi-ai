@@ -1,0 +1,203 @@
+---
+title: "alibi_sdk.plugins.queue_plugin"
+description: "Queue plugin — generated from python/alibi_sdk source."
+---
+
+Generic queue plugin (SQS / Rabbit / Redis-list style).
+
+In-memory FIFO by default. Observe enqueue/dequeue/peek; snapshot/restore
+the queue body under a sandbox-aware name prefix.
+
+Install::
+
+    from alibi_sdk.plugins import create_queue_plugin
+    q = create_queue_plugin(queue_name="orders", prefix="alibi:")
+
+_Source:_ [`python/alibi_sdk/alibi_sdk/plugins/queue_plugin.py`](https://github.com/valid22/alibi-ai/blob/main/python/alibi_sdk/alibi_sdk/plugins/queue_plugin.py)
+
+## `QueuePlugin`
+
+**Bases:** `Plugin`
+
+#### `__init__`
+
+```python
+def __init__(queue_name: str = 'default', prefix: str = 'alibi:', store: Optional[_InMemoryQueueStore] = None, client_factory: Optional[Callable[[], Any]] = None) -> None
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `queue_name` | `str` |
+| `prefix` | `str` |
+| `store` | `Optional[_InMemoryQueueStore]` |
+| `client_factory` | `Optional[Callable[[], Any]]` |
+
+**Returns**
+
+`None`
+
+#### `active_prefix`
+
+```python
+def active_prefix() -> str
+```
+
+**Returns**
+
+`str`
+
+#### `connect`
+
+```python
+async def connect() -> Any
+```
+
+**Returns**
+
+`Any`
+
+#### `close`
+
+```python
+async def close() -> None
+```
+
+**Returns**
+
+`None`
+
+#### `enqueue`
+
+```python
+async def enqueue(message: Any, queue_name: Optional[str] = None) -> int
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `message` | `Any` |
+| `queue_name` | `Optional[str]` |
+
+**Returns**
+
+`int`
+
+#### `dequeue`
+
+```python
+async def dequeue(queue_name: Optional[str] = None) -> Any
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `queue_name` | `Optional[str]` |
+
+**Returns**
+
+`Any`
+
+#### `peek`
+
+```python
+async def peek(queue_name: Optional[str] = None, limit: int = 10) -> list[Any]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `queue_name` | `Optional[str]` |
+| `limit` | `int` |
+
+**Returns**
+
+`list[Any]`
+
+#### `depth`
+
+```python
+async def depth(queue_name: Optional[str] = None) -> int
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `queue_name` | `Optional[str]` |
+
+**Returns**
+
+`int`
+
+#### `snapshot`
+
+```python
+async def snapshot(span: SpanContext) -> SnapshotHandle
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `span` | `SpanContext` |
+
+**Returns**
+
+`SnapshotHandle`
+
+#### `observe`
+
+```python
+async def observe(span: SpanContext) -> dict[str, Any]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `span` | `SpanContext` |
+
+**Returns**
+
+`dict[str, Any]`
+
+#### `restore`
+
+```python
+async def restore(span: SpanContext, handle: SnapshotHandle) -> None
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `span` | `SpanContext` |
+| `handle` | `SnapshotHandle` |
+
+**Returns**
+
+`None`
+
+### `create_queue_plugin`
+
+```python
+def create_queue_plugin(queue_name: str = 'default', prefix: str = 'alibi:', store: Optional[_InMemoryQueueStore] = None, client_factory: Optional[Callable[[], Any]] = None) -> QueuePlugin
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `queue_name` | `str` |
+| `prefix` | `str` |
+| `store` | `Optional[_InMemoryQueueStore]` |
+| `client_factory` | `Optional[Callable[[], Any]]` |
+
+**Returns**
+
+`QueuePlugin`

@@ -1,0 +1,68 @@
+---
+title: "Python SDK"
+description: "Package exports — generated from python/alibi_sdk source."
+---
+
+Reference for the **Python** Alibi SDK (`alibi-sdk`). Generated from
+`python/alibi_sdk/alibi_sdk` source (signatures + docstrings).
+
+The HTTP surface these clients call is defined by the **control-plane TypeScript**
+routes (`apps/control-plane/src/api/routes.ts`) and published as OpenAPI — not by
+the Node SDK. Python and Node SDKs are middleware/clients that **consume** that API.
+
+## Install
+
+```bash
+pip install -e "python/alibi_sdk[plugins]"
+```
+
+## Junnu — record a case
+
+```python
+from alibi_sdk import alibi, create_postgres_plugin, create_redis_plugin
+
+alibi.init(
+    project="demo-coffee",
+    plugins=[
+        create_postgres_plugin(connection_string=DATABASE_URL, schema="alibi_sandbox"),
+        create_redis_plugin(url=REDIS_URL, prefix="alibi:", db=1),
+    ],
+)
+app.middleware("http")(alibi.middleware)
+
+# Control plane (as Junnu) starts a session; sandbox requests carry
+# x-alibi-sandbox + x-alibi-session-id while ALIBI_MODE=record.
+```
+
+## Laddu — verify-live
+
+```python
+# Same app binary; control plane verify-live sets ALIBI_MODE=verify
+# (or x-alibi-mode) with run/case/sandbox headers for Laddu's check.
+# alibi.middleware restores the baseline once per run and diffs steps.
+```
+
+## Modules
+
+| Module | Contents |
+|--------|----------|
+| [`alibi_sdk.core`](/sdk/python/core) | Middleware |
+| [`alibi_sdk.client`](/sdk/python/client) | Control plane client |
+| [`alibi_sdk.context`](/sdk/python/context) | Span context |
+| [`alibi_sdk.plugin`](/sdk/python/plugin) | Plugin contract |
+| [`alibi_sdk.sandbox`](/sdk/python/sandbox) | Sandbox binding |
+| [`alibi_sdk.backoff`](/sdk/python/backoff) | Retry / backoff |
+| [`alibi_sdk.offline_queue`](/sdk/python/offline_queue) | Offline queue |
+| [`alibi_sdk.observability`](/sdk/python/observability) | Metrics & spans |
+| [`alibi_sdk.redaction`](/sdk/python/redaction) | Secret / PII redaction |
+| [`alibi_sdk.plugins`](/sdk/python/plugins) | Plugin factories |
+| [`alibi_sdk.plugins.sql`](/sdk/python/plugins/sql) | Postgres plugin |
+| [`alibi_sdk.plugins.redis_plugin`](/sdk/python/plugins/redis_plugin) | Redis plugin |
+| [`alibi_sdk.plugins.sqlalchemy_plugin`](/sdk/python/plugins/sqlalchemy_plugin) | SQLAlchemy plugin |
+| [`alibi_sdk.plugins.kafka_plugin`](/sdk/python/plugins/kafka_plugin) | Kafka plugin |
+| [`alibi_sdk.plugins.s3_plugin`](/sdk/python/plugins/s3_plugin) | S3 plugin |
+| [`alibi_sdk.plugins.queue_plugin`](/sdk/python/plugins/queue_plugin) | Queue plugin |
+
+## Package exports (`__all__`)
+
+`Alibi`, `AlibiMode`, `AlibiOptions`, `ControlPlaneClient`, `FlushResult`, `KafkaPlugin`, `OfflineQueue`, `Plugin`, `PostgresPlugin`, `QueuePlugin`, `RedisPlugin`, `S3Plugin`, `SQLAlchemyPlugin`, `SandboxBinding`, `SandboxSafetyError`, `SnapshotHandle`, `SpanContext`, `alibi`, `compute_backoff_ms`, `create_kafka_plugin`, `create_postgres_plugin`, `create_queue_plugin`, `create_redis_plugin`, `create_s3_plugin`, `create_sqlalchemy_plugin`, `empty_observe`, `get_buffer`, `get_offline_queue`, `get_sandbox_binding`, `get_span`, `metrics`, `redact_sql`, `redact_value`, `require_pinned_binding`, `retry_with_backoff`

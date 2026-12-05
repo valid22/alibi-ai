@@ -13,13 +13,14 @@ npx mint@latest validate
 npx mint@latest dev
 ```
 
-## OpenAPI
+## OpenAPI + SDK reference
 
 ```bash
-node scripts/generate-openapi.mjs
+npm run openapi    # from apps/control-plane/src/api/routes.ts (HTTP source of truth)
+npm run sdk-ref    # Python AST + Node TypeScript AST → sdk/python, sdk/node
 ```
 
-Inventory mirrors `apps/control-plane/src/api/routes.ts` (57 operations). Do not invent endpoints.
+OpenAPI inventory mirrors control-plane **TypeScript** routes (57 operations). SDKs consume that HTTP API; they are not an alternate contract. Do not invent endpoints.
 
 ## Hosting
 

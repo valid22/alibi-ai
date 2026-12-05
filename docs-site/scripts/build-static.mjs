@@ -109,13 +109,42 @@ function pageLabel(page) {
     "guides/sdk-overview": "SDK overview",
     "api/overview": "API overview",
     "api/swagger": "OpenAPI playground",
+    "sdk/python/index": "Python SDK",
+    "sdk/python/core": "Python · core",
+    "sdk/python/client": "Python · client",
+    "sdk/python/context": "Python · context",
+    "sdk/python/plugin": "Python · plugin",
+    "sdk/python/sandbox": "Python · sandbox",
+    "sdk/python/backoff": "Python · backoff",
+    "sdk/python/offline_queue": "Python · offline queue",
+    "sdk/python/observability": "Python · observability",
+    "sdk/python/redaction": "Python · redaction",
+    "sdk/python/plugins": "Python · plugins",
+    "sdk/python/plugins/sql": "Python · Postgres",
+    "sdk/python/plugins/redis_plugin": "Python · Redis",
+    "sdk/python/plugins/sqlalchemy_plugin": "Python · SQLAlchemy",
+    "sdk/python/plugins/kafka_plugin": "Python · Kafka",
+    "sdk/python/plugins/s3_plugin": "Python · S3",
+    "sdk/python/plugins/queue_plugin": "Python · queue",
+    "sdk/node/index": "Node SDK",
+    "sdk/node/core": "Node · core",
+    "sdk/node/client": "Node · client",
+    "sdk/node/backoff": "Node · backoff",
+    "sdk/node/offline-queue": "Node · offline queue",
+    "sdk/node/observability": "Node · observability",
+    "sdk/node/redaction": "Node · redaction",
   };
   return map[page] || page.split("/").pop();
 }
 
 function tabForSlug(slug) {
   if (!slug || slug === "index") return TAB_GUIDES;
-  if (slug.startsWith("api/") || slug === "api/overview" || slug === "api/swagger") {
+  if (
+    slug.startsWith("api/") ||
+    slug === "api/overview" ||
+    slug === "api/swagger" ||
+    slug.startsWith("sdk/")
+  ) {
     return TAB_API;
   }
   return TAB_GUIDES;

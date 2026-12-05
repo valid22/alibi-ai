@@ -1,0 +1,116 @@
+---
+title: "@alibi/sdk-node/core"
+description: "Middleware — generated from packages/sdk-node/src/core.ts."
+---
+
+Alibi Express middleware — record & verify modes (parity with Python SDK).
+
+_Source:_ [`packages/sdk-node/src/core.ts`](https://github.com/valid22/alibi-ai/blob/main/packages/sdk-node/src/core.ts)
+
+## `AlibiInitOptions`
+
+| Property | Type |
+|----------|------|
+| `project` | `string` |
+| `plugins?` | `AlibiPlugin[]` |
+| `controlPlaneUrl?` | `string` |
+| `sandboxHeader?` | `string` |
+| `sessionId?` | `string` |
+| `runId?` | `string` |
+| `caseId?` | `string` |
+| `sandboxId?` | `string` |
+| `failClosed?` | `boolean` |
+| `redact?` | `boolean` |
+
+## `AlibiHandle`
+
+| Property | Type |
+|----------|------|
+| `init` | `init(options: AlibiInitOptions): void;` |
+| `middleware` | `middleware(): RequestHandler;` |
+| `getMode` | `getMode(req?: Request): AlibiMode;` |
+| `resetVerifyState` | `resetVerifyState(): void;` |
+| `client` | `client(): ControlPlaneClient \| null;` |
+| `captureBaseline` | `captureBaseline(opts?: \{ label?: string; \}): Promise<Record<string, SnapshotHandle>>;` |
+| `options` | `AlibiInitOptions \| null` |
+
+## `Alibi`
+
+### `options`
+
+```ts
+options: AlibiInitOptions | null
+```
+
+### `init`
+
+```ts
+init(options: AlibiInitOptions): void
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `options` | `AlibiInitOptions` |
+
+### `resetVerifyState`
+
+```ts
+resetVerifyState(): void
+```
+
+
+### `getMode`
+
+```ts
+getMode(req?: Request): AlibiMode
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `req` | `Request` |
+
+### `client`
+
+```ts
+client(): ControlPlaneClient | null
+```
+
+
+### `resolveSandbox`
+
+```ts
+async resolveSandbox(
+    sandboxId: string | undefined,
+  ): Promise<SandboxBinding | undefined>
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `sandboxId` | `string \| undefined` |
+
+### `middleware`
+
+```ts
+middleware(): RequestHandler
+```
+
+
+### `captureBaseline`
+
+```ts
+async captureBaseline(opts?: {
+    label?: string;
+  }): Promise<Record<string, SnapshotHandle>>
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `opts` | `\{ label?: string; \}` |

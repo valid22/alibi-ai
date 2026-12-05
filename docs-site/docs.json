@@ -54,6 +54,40 @@
           {
             "group": "Control plane",
             "openapi": "openapi/control-plane.yaml"
+          },
+          {
+            "group": "Python SDK",
+            "pages": [
+              "sdk/python/index",
+              "sdk/python/core",
+              "sdk/python/client",
+              "sdk/python/context",
+              "sdk/python/plugin",
+              "sdk/python/sandbox",
+              "sdk/python/backoff",
+              "sdk/python/offline_queue",
+              "sdk/python/observability",
+              "sdk/python/redaction",
+              "sdk/python/plugins",
+              "sdk/python/plugins/sql",
+              "sdk/python/plugins/redis_plugin",
+              "sdk/python/plugins/sqlalchemy_plugin",
+              "sdk/python/plugins/kafka_plugin",
+              "sdk/python/plugins/s3_plugin",
+              "sdk/python/plugins/queue_plugin"
+            ]
+          },
+          {
+            "group": "Node SDK",
+            "pages": [
+              "sdk/node/index",
+              "sdk/node/core",
+              "sdk/node/client",
+              "sdk/node/backoff",
+              "sdk/node/offline-queue",
+              "sdk/node/observability",
+              "sdk/node/redaction"
+            ]
           }
         ]
       }

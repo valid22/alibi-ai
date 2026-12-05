@@ -1,0 +1,121 @@
+---
+title: "@alibi/sdk-node/offline-queue"
+description: "Offline queue — generated from packages/sdk-node/src/offline-queue.ts."
+---
+
+Offline control-plane queue — buffer uploads when CP is unreachable.
+
+_Source:_ [`packages/sdk-node/src/offline-queue.ts`](https://github.com/valid22/alibi-ai/blob/main/packages/sdk-node/src/offline-queue.ts)
+
+## `QueuedRequest`
+
+| Property | Type |
+|----------|------|
+| `id` | `string` |
+| `method` | `string` |
+| `path` | `string` |
+| `jsonBody?` | `unknown` |
+| `enqueuedAt` | `number` |
+| `attempts` | `number` |
+| `lastError?` | `string` |
+
+## `FlushResult`
+
+| Property | Type |
+|----------|------|
+| `flushed` | `number` |
+| `remaining` | `number` |
+| `errors` | `string[]` |
+
+## `OfflineQueue`
+
+### `path`
+
+```ts
+path: string | null
+```
+
+### `maxSize`
+
+```ts
+maxSize: number
+```
+
+### `constructor`
+
+```ts
+constructor(opts?: { path?: string | null; maxSize?: number })
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `opts` | `\{ path?: string \| null; maxSize?: number \}` |
+
+### `snapshot`
+
+```ts
+snapshot(): QueuedRequest[]
+```
+
+
+### `clear`
+
+```ts
+clear(): void
+```
+
+
+### `enqueue`
+
+```ts
+enqueue(
+    method: string,
+    reqPath: string,
+    jsonBody?: unknown,
+  ): QueuedRequest
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `method` | `string` |
+| `reqPath` | `string` |
+| `jsonBody` | `unknown` |
+
+### `flush`
+
+```ts
+async flush(
+    send: (method: string, reqPath: string, jsonBody?: unknown) => Promise<unknown>,
+    opts?: { maxItems?: number },
+  ): Promise<FlushResult>
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `send` | `(method: string, reqPath: string, jsonBody?: unknown) => Promise<unknown>, opts?: \{ maxItems?: number \},` |
+
+## `offlineQueueEnabled`
+
+```ts
+export function offlineQueueEnabled(): boolean
+```
+
+
+## `getOfflineQueue`
+
+```ts
+export function getOfflineQueue(): OfflineQueue
+```
+
+
+## `resetOfflineQueueForTests`
+
+```ts
+export function resetOfflineQueueForTests(): void
+```

@@ -1,0 +1,135 @@
+---
+title: "alibi_sdk.plugins.sqlalchemy_plugin"
+description: "SQLAlchemy plugin — generated from python/alibi_sdk source."
+---
+
+SQLAlchemy plugin path — event listeners for mutations + in-span reads.
+
+Install::
+
+    from alibi_sdk.plugins import create_sqlalchemy_plugin
+    plugin = create_sqlalchemy_plugin(engine)
+    alibi.init(project="demo", plugins=[plugin])
+
+Listeners honor the active sandbox binding (schema / search_path pin).
+
+_Source:_ [`python/alibi_sdk/alibi_sdk/plugins/sqlalchemy_plugin.py`](https://github.com/valid22/alibi-ai/blob/main/python/alibi_sdk/alibi_sdk/plugins/sqlalchemy_plugin.py)
+
+## `SQLAlchemyPlugin`
+
+**Bases:** `Plugin`
+
+#### `__init__`
+
+```python
+def __init__(engine: Any = None, schema: str = 'alibi_sandbox', tables: Optional[Sequence[str]] = None, fail_closed: bool = True) -> None
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `engine` | `Any` |
+| `schema` | `str` |
+| `tables` | `Optional[Sequence[str]]` |
+| `fail_closed` | `bool` |
+
+**Returns**
+
+`None`
+
+#### `active_schema`
+
+```python
+def active_schema() -> str
+```
+
+**Returns**
+
+`str`
+
+#### `attach`
+
+```python
+def attach(engine: Any) -> None
+```
+
+Register SQLAlchemy event listeners on the engine.
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `engine` | `Any` |
+
+**Returns**
+
+`None`
+
+#### `snapshot`
+
+```python
+async def snapshot(span: SpanContext) -> SnapshotHandle
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `span` | `SpanContext` |
+
+**Returns**
+
+`SnapshotHandle`
+
+#### `observe`
+
+```python
+async def observe(span: SpanContext) -> dict[str, Any]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `span` | `SpanContext` |
+
+**Returns**
+
+`dict[str, Any]`
+
+#### `restore`
+
+```python
+async def restore(span: SpanContext, handle: SnapshotHandle) -> None
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `span` | `SpanContext` |
+| `handle` | `SnapshotHandle` |
+
+**Returns**
+
+`None`
+
+### `create_sqlalchemy_plugin`
+
+```python
+def create_sqlalchemy_plugin(engine: Any = None, schema: str = 'alibi_sandbox', tables: Optional[Sequence[str]] = None, fail_closed: bool = True) -> SQLAlchemyPlugin
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `engine` | `Any` |
+| `schema` | `str` |
+| `tables` | `Optional[Sequence[str]]` |
+| `fail_closed` | `bool` |
+
+**Returns**
+
+`SQLAlchemyPlugin`

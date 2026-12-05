@@ -1,0 +1,153 @@
+---
+title: "alibi_sdk.core"
+description: "Middleware — generated from python/alibi_sdk source."
+---
+
+Alibi FastAPI middleware — record & verify modes.
+
+_Source:_ [`python/alibi_sdk/alibi_sdk/core.py`](https://github.com/valid22/alibi-ai/blob/main/python/alibi_sdk/alibi_sdk/core.py)
+
+## `AlibiOptions`
+
+**Attributes**
+
+| Name | Type |
+|------|------|
+| `project` | `str` |
+| `plugins` | `Sequence[Plugin]` |
+| `control_plane_url` | `Optional[str]` |
+| `sandbox_header` | `str` |
+| `session_id` | `Optional[str]` |
+| `run_id` | `Optional[str]` |
+| `case_id` | `Optional[str]` |
+| `sandbox_id` | `Optional[str]` |
+| `fail_closed` | `bool` |
+| `redact` | `bool` |
+
+## `Alibi`
+
+#### `__init__`
+
+```python
+def __init__() -> None
+```
+
+**Returns**
+
+`None`
+
+#### `init`
+
+```python
+def init(project: str, plugins: Optional[Sequence[Plugin]] = None, control_plane_url: Optional[str] = None, sandbox_header: Optional[str] = None, session_id: Optional[str] = None, run_id: Optional[str] = None, case_id: Optional[str] = None, sandbox_id: Optional[str] = None, fail_closed: Optional[bool] = None, redact: Optional[bool] = None) -> None
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `project` | `str` |
+| `plugins` | `Optional[Sequence[Plugin]]` |
+| `control_plane_url` | `Optional[str]` |
+| `sandbox_header` | `Optional[str]` |
+| `session_id` | `Optional[str]` |
+| `run_id` | `Optional[str]` |
+| `case_id` | `Optional[str]` |
+| `sandbox_id` | `Optional[str]` |
+| `fail_closed` | `Optional[bool]` |
+| `redact` | `Optional[bool]` |
+
+**Returns**
+
+`None`
+
+#### `reset_verify_state`
+
+```python
+def reset_verify_state() -> None
+```
+
+**Returns**
+
+`None`
+
+#### `get_mode`
+
+```python
+def get_mode(request: Optional[Request] = None) -> AlibiMode
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `request` | `Optional[Request]` |
+
+**Returns**
+
+`AlibiMode`
+
+#### `client`
+
+```python
+def client() -> Optional[ControlPlaneClient]
+```
+
+**Returns**
+
+`Optional[ControlPlaneClient]`
+
+#### `resolve_sandbox`
+
+```python
+async def resolve_sandbox(sandbox_id: Optional[str]) -> Optional[SandboxBinding]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `sandbox_id` | `Optional[str]` |
+
+**Returns**
+
+`Optional[SandboxBinding]`
+
+#### `middleware`
+
+```python
+async def middleware(request: Request, call_next: RequestResponseEndpoint) -> Response
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `request` | `Request` |
+| `call_next` | `RequestResponseEndpoint` |
+
+**Returns**
+
+`Response`
+
+#### `capture_baseline`
+
+```python
+async def capture_baseline(label: Optional[str] = None) -> dict[str, SnapshotHandle]
+```
+
+Snapshot all plugins and optionally upload to control plane.
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `label` | `Optional[str]` |
+
+**Returns**
+
+`dict[str, SnapshotHandle]`
+
+## `alibi_singleton`
+
+Module-level export.

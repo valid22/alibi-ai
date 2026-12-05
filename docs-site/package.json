@@ -5,12 +5,14 @@
   "description": "Mintlify docs + static GitHub Pages mirror for Alibi.AI",
   "scripts": {
     "openapi": "node scripts/generate-openapi.mjs",
-    "build:static": "node scripts/generate-openapi.mjs && node scripts/build-static.mjs",
+    "sdk-ref": "python3 scripts/generate-sdk-python.py && node scripts/generate-sdk-node.mjs && rm -f sdk/python/_pages.txt sdk/node/_pages.txt",
+    "build:static": "npm run openapi && npm run sdk-ref && node scripts/build-static.mjs",
     "validate": "mint validate",
     "dev": "mint dev"
   },
   "devDependencies": {
     "marked": "^15.0.0",
+    "typescript": "^5.7.2",
     "yaml": "^2.7.0"
   }
 }

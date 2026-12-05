@@ -1,0 +1,284 @@
+---
+title: "alibi_sdk.plugins.redis_plugin"
+description: "Redis plugin — generated from python/alibi_sdk source."
+---
+
+Redis plugin — DB index / key-prefix isolation + observation wrappers.
+
+_Source:_ [`python/alibi_sdk/alibi_sdk/plugins/redis_plugin.py`](https://github.com/valid22/alibi-ai/blob/main/python/alibi_sdk/alibi_sdk/plugins/redis_plugin.py)
+
+## `RedisPlugin`
+
+**Bases:** `Plugin`
+
+#### `__init__`
+
+```python
+def __init__(url: Optional[str] = None, prefix: str = 'alibi:', db: int = 1) -> None
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `url` | `Optional[str]` |
+| `prefix` | `str` |
+| `db` | `int` |
+
+**Returns**
+
+`None`
+
+#### `active_prefix`
+
+```python
+def active_prefix() -> str
+```
+
+**Returns**
+
+`str`
+
+#### `active_db`
+
+```python
+def active_db() -> int
+```
+
+**Returns**
+
+`int`
+
+#### `active_url`
+
+```python
+def active_url() -> str
+```
+
+**Returns**
+
+`str`
+
+#### `connect`
+
+```python
+async def connect() -> Any
+```
+
+**Returns**
+
+`Any`
+
+#### `close`
+
+```python
+async def close() -> None
+```
+
+**Returns**
+
+`None`
+
+#### `get`
+
+```python
+async def get(key: str) -> Any
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `key` | `str` |
+
+**Returns**
+
+`Any`
+
+#### `set`
+
+```python
+async def set(key: str, value: Any, ex: Optional[int] = None) -> bool
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `key` | `str` |
+| `value` | `Any` |
+| `ex` | `Optional[int]` |
+
+**Returns**
+
+`bool`
+
+#### `delete`
+
+```python
+async def delete(*keys: str) -> int
+```
+
+**Returns**
+
+`int`
+
+#### `hset`
+
+```python
+async def hset(key: str, mapping: dict[str, Any]) -> int
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `key` | `str` |
+| `mapping` | `dict[str, Any]` |
+
+**Returns**
+
+`int`
+
+#### `hgetall`
+
+```python
+async def hgetall(key: str) -> dict[str, Any]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `key` | `str` |
+
+**Returns**
+
+`dict[str, Any]`
+
+#### `xadd`
+
+```python
+async def xadd(key: str, fields: dict[str, Any], id: str = '*', maxlen: Optional[int] = None) -> str
+```
+
+Append to a Redis stream (observed as mutation).
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `key` | `str` |
+| `fields` | `dict[str, Any]` |
+| `id` | `str` |
+| `maxlen` | `Optional[int]` |
+
+**Returns**
+
+`str`
+
+#### `xread`
+
+```python
+async def xread(streams: dict[str, str], count: Optional[int] = None, block: Optional[int] = None) -> list[Any]
+```
+
+Read from Redis streams (observed as read). Keys are unprefixed logical names.
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `streams` | `dict[str, str]` |
+| `count` | `Optional[int]` |
+| `block` | `Optional[int]` |
+
+**Returns**
+
+`list[Any]`
+
+#### `xrange`
+
+```python
+async def xrange(key: str, start: str = '-', end: str = '+', count: Optional[int] = None) -> list[Any]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `key` | `str` |
+| `start` | `str` |
+| `end` | `str` |
+| `count` | `Optional[int]` |
+
+**Returns**
+
+`list[Any]`
+
+#### `snapshot`
+
+```python
+async def snapshot(span: SpanContext) -> SnapshotHandle
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `span` | `SpanContext` |
+
+**Returns**
+
+`SnapshotHandle`
+
+#### `observe`
+
+```python
+async def observe(span: SpanContext) -> dict[str, Any]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `span` | `SpanContext` |
+
+**Returns**
+
+`dict[str, Any]`
+
+#### `restore`
+
+```python
+async def restore(span: SpanContext, handle: SnapshotHandle) -> None
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `span` | `SpanContext` |
+| `handle` | `SnapshotHandle` |
+
+**Returns**
+
+`None`
+
+### `create_redis_plugin`
+
+```python
+def create_redis_plugin(url: Optional[str] = None, prefix: str = 'alibi:', db: int = 1) -> RedisPlugin
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `url` | `Optional[str]` |
+| `prefix` | `str` |
+| `db` | `int` |
+
+**Returns**
+
+`RedisPlugin`

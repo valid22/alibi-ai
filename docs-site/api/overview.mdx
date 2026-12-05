@@ -1,11 +1,28 @@
 ---
 title: "API overview"
-description: "Control-plane HTTP API mounted at /api — auth, conventions, and how the OpenAPI pages are generated."
+description: "Control-plane HTTP API — TypeScript routes are the source of truth; OpenAPI and SDKs follow them."
 ---
 
 Base URL (local): `http://127.0.0.1:4100/api`
 
-The interactive reference in this tab is generated from [`openapi/control-plane.yaml`](https://github.com/valid22/alibi-ai/blob/main/docs-site/openapi/control-plane.yaml), derived from `apps/control-plane/src/api/routes.ts` (**57** operations — no invented endpoints).
+## Source of truth
+
+The **HTTP API** is defined by the control-plane **TypeScript** route table:
+
+[`apps/control-plane/src/api/routes.ts`](https://github.com/valid22/alibi-ai/blob/main/apps/control-plane/src/api/routes.ts)
+
+OpenAPI (`docs-site/openapi/control-plane.yaml`) is **generated** from that inventory (**57** operations — no invented endpoints). Regenerate with `cd docs-site && npm run openapi`.
+
+This is **not** “Node over Python.” Language choice for the control plane (TypeScript) is independent of the SDKs:
+
+| Layer | Role |
+|-------|------|
+| Control-plane TypeScript routes | Source of truth for HTTP paths, methods, and behavior |
+| OpenAPI (this tab) | Machine-readable view of those routes for humans and tooling |
+| [Python SDK](/sdk/python) | Reference middleware/client that **calls** the control-plane HTTP API |
+| [Node SDK](/sdk/node) | Express parity middleware/client that **calls** the same HTTP API |
+
+SDKs do not define the HTTP contract; they consume it.
 
 ## Authentication
 
@@ -49,8 +66,8 @@ curl -s -X POST http://127.0.0.1:4100/api/projects/demo-coffee/verify-live \
   -d '{"caseId":"CASE_ID","targetBaseUrl":"http://127.0.0.1:4200"}'
 ```
 
-## Tag groups
+## What’s in this tab
 
-Open the **API Reference** tab for generated pages grouped by:
-
-System · Auth · Projects · Baselines · Policy · Cases · Sandboxes · Sessions · Runs · Verify · CI · Hosted environments
+- **Control plane** — generated OpenAPI pages for every route group (System · Auth · Projects · Baselines · Policy · Cases · Sandboxes · Sessions · Runs · Verify · CI · Hosted environments)
+- **Python SDK** — generated reference from `python/alibi_sdk`
+- **Node SDK** — generated reference from `packages/sdk-node`
