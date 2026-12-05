@@ -1,0 +1,40 @@
+---
+title: "Alibi.AI"
+description: "Living contracts of API side effects — record inbound APIs with SQL/Redis mutations, then verify-live on a restored baseline."
+---
+
+**Alibi.AI is a living contract of API side effects.**
+
+A short SDK in your backend records each inbound API call together with the SQL/Redis (and optional Kafka/S3/queue) mutations in that request span. Later, **verify-live** restores a versioned **baseline**, replays the case against real sandbox stores, and diffs touched rows/keys. Drift fails the run — resolve with **approve**, **re-record**, or **fix**.
+
+Alibi is **not** a Postman clone, **not** mock-replay of your database, and **not** browser E2E as the source of truth. You bring your own staging sandbox; the control plane stores cases, baselines, and runs.
+
+<Columns cols={2}>
+  <Card title="Concepts" icon="book" href="/getting-started/concepts">
+    Record, Verify, Cases, and isolation modes 1–6.
+  </Card>
+  <Card title="Quick Start" icon="rocket" href="/getting-started/quickstart">
+    Clone, compose up, first Record/Verify as Junnu.
+  </Card>
+  <Card title="Examples" icon="flask" href="/examples/coffee-demo">
+    Coffee demo, Python SDK, Node parity, isolation.
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/overview">
+    Full control-plane HTTP API from the shipped routes.
+  </Card>
+</Columns>
+
+## Why mocks alone fail
+
+Junnu walks the coffee shop API: `GET /menu` → `POST /orders` → `POST /orders/:id/pay`.
+
+1. **Order** inserts a row in Postgres and sets a Redis status key.
+2. **Pay** inserts a payment row and updates that Redis key to `paid`.
+
+With **mocks alone**, a regression that still returns `200 OK` but writes the wrong payment amount, skips the Redis update, or double-inserts a row can still **pass**. The HTTP shape looked fine; the stores drifted.
+
+With **Alibi**, Junnu’s journey becomes a saved **case** pinned to a **baseline**. Verify-live restores the baseline, hits the real sandbox Postgres/Redis, and fails if the mutations/reads do not match the contract. Meanwhile Laddu can record an espresso checkout in a **separate** sandbox (`sandboxId`); once Junnu saves, Laddu sees the shared case and can run verify-live on it.
+
+## Status
+
+Early alpha. Core verify-live loop ships; packages are not on npm/PyPI yet. Python is the reference SDK; Node mirrors for parity.

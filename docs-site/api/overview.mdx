@@ -1,0 +1,56 @@
+---
+title: "API overview"
+description: "Control-plane HTTP API mounted at /api — auth, conventions, and how the OpenAPI pages are generated."
+---
+
+Base URL (local): `http://127.0.0.1:4100/api`
+
+The interactive reference in this tab is generated from [`openapi/control-plane.yaml`](https://github.com/valid22/alibi-ai/blob/main/docs-site/openapi/control-plane.yaml), derived from `apps/control-plane/src/api/routes.ts` (**57** operations — no invented endpoints).
+
+## Authentication
+
+| Mechanism | Header |
+|-----------|--------|
+| API key | `x-alibi-api-key: junnu-key-demo` |
+| Bearer | `Authorization: Bearer <secret>` |
+| Actor hint (demo) | `x-alibi-actor` |
+
+Seeded demo keys: `junnu-key-demo`, `laddu-key-demo`, `viewer-key-demo`.
+
+`GET /whoami` returns the resolved actor or `401`.
+
+## Conventions
+
+- JSON request/response bodies (`content-type: application/json`).
+- Errors: `{ "error": "message" }` with 4xx status.
+- Live Record sessions are **private to the recorder** until save-case.
+- Cases, baselines, and runs are **project-shared** after save.
+- Approve requires an actor role listed in project policy (`approveRoles`).
+
+## SDK-facing happy path
+
+```bash
+# 1. Start session (Junnu)
+curl -s -X POST http://127.0.0.1:4100/api/projects/demo-coffee/sessions \
+  -H 'content-type: application/json' -H 'x-alibi-api-key: junnu-key-demo' \
+  -d '{"recorder":"junnu","isolationMode":"warm_pool"}'
+
+# 2. SDK appends steps → POST /sessions/:id/steps
+
+# 3. Stop + save
+curl -s -X POST http://127.0.0.1:4100/api/sessions/$SID/stop
+curl -s -X POST http://127.0.0.1:4100/api/sessions/$SID/save-case \
+  -H 'content-type: application/json' -H 'x-alibi-api-key: junnu-key-demo' \
+  -d '{"name":"junnu-latte-checkout"}'
+
+# 4. Verify-live (Laddu)
+curl -s -X POST http://127.0.0.1:4100/api/projects/demo-coffee/verify-live \
+  -H 'content-type: application/json' -H 'x-alibi-api-key: laddu-key-demo' \
+  -d '{"caseId":"CASE_ID","targetBaseUrl":"http://127.0.0.1:4200"}'
+```
+
+## Tag groups
+
+Open the **API Reference** tab for generated pages grouped by:
+
+System · Auth · Projects · Baselines · Policy · Cases · Sandboxes · Sessions · Runs · Verify · CI · Hosted environments

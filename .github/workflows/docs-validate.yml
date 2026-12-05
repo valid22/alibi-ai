@@ -1,0 +1,54 @@
+name: Docs validate
+
+on:
+  pull_request:
+    paths:
+      - "docs-site/**"
+      - ".github/workflows/docs-validate.yml"
+  push:
+    branches: [main]
+    paths:
+      - "docs-site/**"
+      - ".github/workflows/docs-validate.yml"
+
+jobs:
+  mint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Mintlify CLI
+        run: npm i -g mint
+      - name: Install docs deps
+        working-directory: docs-site
+        run: npm ci
+      - name: Regenerate OpenAPI and check route parity
+        working-directory: docs-site
+        run: |
+          npm run openapi
+          python3 - <<'PY'
+          import re, pathlib, json
+          routes = pathlib.Path('../apps/control-plane/src/api/routes.ts').read_text()
+          methods = re.findall(r'api\.(get|post|put|delete|patch)\("([^"]+)"', routes)
+          def norm(p):
+            return re.sub(r':([A-Za-z]+)', r'{\1}', p)
+          route_set = {(m.upper(), norm(p)) for m, p in methods}
+          spec = json.load(open('openapi/control-plane.json'))
+          openapi_set = {(method.upper(), path) for path, ms in spec['paths'].items() for method in ms}
+          missing = sorted(route_set - openapi_set)
+          extra = sorted(openapi_set - route_set)
+          if missing or extra:
+            raise SystemExit(f'OpenAPI drift missing={missing} extra={extra}')
+          print(f'OpenAPI parity OK ({len(route_set)} endpoints)')
+          PY
+      - name: mint validate
+        working-directory: docs-site
+        run: npx mint@latest validate
+      - name: Static build smoke
+        working-directory: docs-site
+        run: |
+          npm run build:static
+          test -f _site/alibi-ai/index.html
+          test -f _site/alibi-ai/api/swagger/index.html

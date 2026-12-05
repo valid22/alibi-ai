@@ -1,0 +1,16 @@
+{
+  "name": "@alibi/docs-site",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Mintlify docs + static GitHub Pages mirror for Alibi.AI",
+  "scripts": {
+    "openapi": "node scripts/generate-openapi.mjs",
+    "build:static": "node scripts/generate-openapi.mjs && node scripts/build-static.mjs",
+    "validate": "mint validate",
+    "dev": "mint dev"
+  },
+  "devDependencies": {
+    "marked": "^15.0.0",
+    "yaml": "^2.7.0"
+  }
+}

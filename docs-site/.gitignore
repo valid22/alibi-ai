@@ -1,0 +1,6 @@
+_site/
+node_modules/
+.mintlify/
+export.zip
+*.log
+.DS_Store

@@ -1,0 +1,61 @@
+---
+title: "Deploy the docs"
+description: "Preview locally, publish with Mintlify, or host a free static mirror on GitHub Pages."
+---
+
+Docs live in `docs-site/` (Mintlify `docs.json` + MDX + OpenAPI).
+
+## Preview locally
+
+```bash
+cd docs-site
+npx mint@latest dev
+```
+
+Open http://localhost:3000. Validate before push:
+
+```bash
+npx mint@latest validate
+```
+
+## Option A — Mintlify hosting (recommended look)
+
+1. From `docs-site/`, an agent or maintainer can run `npx mint@latest deploy --subdomain alibi-ai` (creates a short-lived site to claim), **or**
+2. Connect `valid22/alibi-ai` in the [Mintlify dashboard](https://app.mintlify.com) with **docs subdirectory** `/docs-site`.
+3. Install the Mintlify GitHub App on the repo so pushes rebuild docs.
+
+Mintlify Hobby/Pro is separate from this repo. Static `mint export` is **Enterprise-only** — do not rely on it for free GitHub.io hosting.
+
+## Option B — GitHub Pages (no paid Mintlify account)
+
+This repo ships a **static mirror** builder that renders the same MDX into HTML and embeds Swagger UI for the OpenAPI spec. Target URL: `https://valid22.github.io/alibi-ai/`.
+
+### One-time owner steps
+
+1. Open **Settings → Pages** on `valid22/alibi-ai`.
+2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
+3. Merge a PR that includes `.github/workflows/docs-pages.yml` (this branch), or run the workflow manually from the **Actions** tab after merge to `main`.
+4. Wait for the **Deploy docs to GitHub Pages** workflow; the site appears at `https://valid22.github.io/alibi-ai/`.
+
+No Mintlify credentials are required for Option B. Rebuilds run on pushes that change `docs-site/**` or the workflow file.
+
+### Local static build
+
+```bash
+cd docs-site
+node scripts/generate-openapi.mjs   # refresh OpenAPI from inventory
+node scripts/build-static.mjs       # writes _site/ with base path /alibi-ai
+python3 -m http.server 4173 --directory _site --bind 127.0.0.1
+# open http://127.0.0.1:4173/alibi-ai/
+```
+
+## Regenerate OpenAPI
+
+The OpenAPI file is generated from the route inventory that mirrors `apps/control-plane/src/api/routes.ts`:
+
+```bash
+cd docs-site
+node scripts/generate-openapi.mjs
+```
+
+Do not invent endpoints — if a route changes in the control plane, update `scripts/generate-openapi.mjs` and regenerate.

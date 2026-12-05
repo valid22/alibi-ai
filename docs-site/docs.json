@@ -1,0 +1,112 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Alibi.AI",
+  "description": "Living contracts of API side effects — record, verify-live, approve.",
+  "colors": {
+    "primary": "#0F6E56",
+    "light": "#1A9A76",
+    "dark": "#083D30"
+  },
+  "favicon": "/favicon.svg",
+  "logo": {
+    "light": "/logo/light.svg",
+    "dark": "/logo/dark.svg"
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Guides",
+        "groups": [
+          {
+            "group": "Getting Started",
+            "pages": [
+              "index",
+              "getting-started/concepts",
+              "getting-started/quickstart"
+            ]
+          },
+          {
+            "group": "Examples",
+            "pages": [
+              "examples/coffee-demo",
+              "examples/sdk-python",
+              "examples/sdk-node",
+              "examples/isolation-modes"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/architecture",
+              "guides/sdk-overview",
+              "guides/deploy"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Overview",
+            "pages": ["api/overview"]
+          },
+          {
+            "group": "Control plane",
+            "openapi": "openapi/control-plane.yaml"
+          }
+        ]
+      }
+    ],
+    "global": {
+      "anchors": [
+        {
+          "anchor": "GitHub",
+          "href": "https://github.com/valid22/alibi-ai",
+          "icon": "github"
+        },
+        {
+          "anchor": "llms.txt",
+          "href": "https://github.com/valid22/alibi-ai/blob/main/llms.txt",
+          "icon": "robot"
+        }
+      ]
+    }
+  },
+  "api": {
+    "playground": {
+      "display": "interactive",
+      "proxy": true
+    },
+    "examples": {
+      "languages": ["curl", "python", "javascript"],
+      "defaults": "required",
+      "prefill": true,
+      "autogenerate": true
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Repo docs",
+        "href": "https://github.com/valid22/alibi-ai/tree/main/docs"
+      }
+    ],
+    "primary": {
+      "type": "button",
+      "label": "GitHub",
+      "href": "https://github.com/valid22/alibi-ai"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/valid22/alibi-ai"
+    }
+  },
+  "seo": {
+    "metatags": {
+      "keywords": "API contract testing, verify-live, mutation contracts, baseline restore, sandbox isolation"
+    }
+  }
+}
