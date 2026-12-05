@@ -45,7 +45,7 @@ Per-request override (when sandbox header present): `x-alibi-mode: record|verify
 | Baselines | Object-store refs under `ALIBI_OBJECT_STORE_DIR`, sha256 checksums, schema fingerprints, `POST …/baselines/rebase` |
 | CI | Default **immediate** verify-live Action; optional **queued** batch (`verify-queued.yml`). Artifacts: junit + SARIF |
 | Observability | Spans/metrics (`alibi.observability.metrics`); secret redaction on step bodies/SQL (`ALIBI_REDACT=1`) |
-| App coverage | Python: SQLAlchemy plugin; Node: `pg` wrappers. Redis hashes + streams on both (`hset`/`hgetall`/`xadd`/`xread`) |
+| App coverage | Python: SQLAlchemy plugin (commit/rollback-aware observe — flush on outermost commit, discard on rollback); Node: `pg` wrappers. Redis hashes + streams on both (`hset`/`hgetall`/`xadd`/`xread`) |
 | Extra plugins | Kafka produce/consume · S3 put/get/delete · queue enqueue/dequeue — snapshot/restore with sandbox prefixes |
 | Hosted envs | Optional compose/managed path — [hosted-environments.md](./hosted-environments.md) |
 | Browser recording | Control-plane Browser drive + `/recorder.js` — [browser-recording.md](./browser-recording.md) |

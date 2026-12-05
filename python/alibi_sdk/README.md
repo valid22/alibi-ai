@@ -38,7 +38,7 @@ Use the wrapped clients so observations attach to the request span:
 
 - `postgres.execute` / `postgres.fetch` / `postgres.fetchrow`
 - `redis.get` / `redis.set` / `redis.delete` / `hset` / `hgetall` / `xadd` / `xread` / `xrange`
-- `create_sqlalchemy_plugin(engine)` — SQLAlchemy 2.x event listeners + `search_path` pin
+- `create_sqlalchemy_plugin(engine)` — SQLAlchemy 2.x event listeners + `search_path` pin; mutations/reads buffer until outermost commit (discarded on rollback; autocommit still immediate)
 
 Isolation modes 1–6: schema/prefix, dedicated DB, warm pool (default), docker session, k8s Job/Pod, branchable DB. Bindings pin SQL connection + Redis prefix; pools are connection-pinned per sandbox.
 

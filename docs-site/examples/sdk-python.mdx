@@ -46,6 +46,11 @@ await redis.set(f"order:{id}", {...})
 await kafka.produce("orders", {"id": id})
 await s3.put(f"receipts/{id}.json", {"total": 9})
 await queue.enqueue({"sku": "latte"})
+
+# Or drop listeners on an existing SQLAlchemy engine (commit-aware):
+# from alibi_sdk import create_sqlalchemy_plugin
+# alibi.init(..., plugins=[create_sqlalchemy_plugin(engine)])
+# Pending mutations flush on outermost commit; rollback discards them.
 ```
 
 Reference app: `apps/demo-coffee-py` (Compose on :4200).
