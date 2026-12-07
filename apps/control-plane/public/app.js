@@ -19,6 +19,9 @@
   let authState = loadAuth();
   /** @type {string} */
   let demoTargetUrl = "http://127.0.0.1:4200";
+  /** Browser-facing Corner Cup shop URL (may differ from compose-internal verify target). */
+  /** @type {string} */
+  let demoShopUrl = "http://127.0.0.1:4200";
 
   function loadAuth() {
     try {
@@ -766,6 +769,10 @@
         api("/config").catch(() => null),
       ]);
       if (cfg?.demoTargetUrl) demoTargetUrl = cfg.demoTargetUrl;
+      if (cfg?.demoShopUrl) demoShopUrl = cfg.demoShopUrl;
+      else if (cfg?.demoTargetUrl && /127\.0\.0\.1|localhost/.test(cfg.demoTargetUrl)) {
+        demoShopUrl = cfg.demoTargetUrl;
+      }
       const actors = cfg?.demoActors?.length ? cfg.demoActors : DEMO_ACTORS;
       ctxEl.innerHTML = `
         <span class="ctx-label">Project</span>
@@ -1449,6 +1456,10 @@
       bindDiffTabs(timeline);
       startBtn.disabled = status === "recording";
       stopBtn.disabled = status !== "recording";
+      const openShop = document.getElementById("open-shop");
+      if (openShop) {
+        openShop.disabled = !recordState.sessionId || !recordState.sandboxId;
+      }
       if (saveBtn) {
         saveBtn.disabled = !recordState.sessionId || status === "recording";
       }
@@ -1459,6 +1470,17 @@
       recordState.lastSteps = data.steps || [];
       paint(data.status, recordState.lastSteps);
     };
+    const openShopBtn = document.getElementById("open-shop");
+    const openCoffeeShop = () => {
+      if (!recordState.sessionId || !recordState.sandboxId) return;
+      const url = new URL(demoShopUrl.replace(/\/$/, "") + "/");
+      url.searchParams.set("sessionId", recordState.sessionId);
+      url.searchParams.set("sandboxId", recordState.sandboxId);
+      window.open(url.toString(), "_blank", "noopener,noreferrer");
+    };
+    if (openShopBtn) {
+      openShopBtn.onclick = () => openCoffeeShop();
+    }
     startBtn.onclick = async () => {
       document.getElementById("sandbox-meta")?.remove();
       const payload = {
@@ -1487,8 +1509,10 @@
           `<p class="stub-note" id="sandbox-meta">sandbox <code>${esc(sb.id.slice(0, 8))}</code> · ${esc(sb.mode)} · ${esc(sb.label || sb.dataPlane)}</p>`,
         );
       }
+      if (openShopBtn) openShopBtn.disabled = !recordState.sandboxId;
       stopPoll();
       recordState.poll = window.setInterval(refresh, 1000);
+      openCoffeeShop();
     };
     stopBtn.onclick = async () => {
       if (!recordState.sessionId) return;
@@ -1584,10 +1608,12 @@
             <button class="btn btn-primary" id="start" type="button">Start</button>
             <button class="btn btn-ghost" id="stop" type="button" disabled>Stop</button>
           </div>
+          <button class="btn btn-primary" id="open-shop" type="button" disabled style="margin-top:0.55rem;width:100%">Open Corner Cup</button>
+          <p class="stub-note" style="margin-top:0.45rem">Start opens the coffee shop with your sandbox. Order there; steps land on this timeline.</p>
           <button class="btn btn-ghost" id="save-case" type="button" disabled style="margin-top:0.55rem;width:100%">Save as case</button>
           <div class="browser-drive panel-inset" id="browser-drive">
             <div class="label">Browser drive</div>
-            <p class="stub-note" style="margin-top:0">Capture UI actions into this session (alongside API steps).</p>
+            <p class="stub-note" style="margin-top:0">Optional: log UI actions into this session (alongside API steps from Corner Cup).</p>
             <label class="field">
               <span class="label">App URL</span>
               <input id="browser-url" type="url" placeholder="http://127.0.0.1:4200/" value="http://127.0.0.1:4200/" />

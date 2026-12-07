@@ -32,7 +32,7 @@ No for the core contract. Backend SDK capture is the source of truth. Optional [
 
 1. Capture/activate a **baseline**.
 2. **Junnu records** a session (sandbox checkout).
-3. Drive the API (or browser assist).
+3. Drive the **Corner Cup** website (or API / browser assist) under that sandbox.
 4. **Save case** (now visible to Laddu).
 5. **Verify-live** on PR or locally (Junnu or Laddu).
 6. On fail: **approve**, **re-record**, or **fix**.

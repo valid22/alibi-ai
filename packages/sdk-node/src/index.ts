@@ -17,7 +17,12 @@
  * x-alibi-run-id, x-alibi-case-id, x-alibi-sandbox-id
  */
 
-export { alibi, type AlibiHandle, type AlibiInitOptions } from "./core.js";
+export {
+  alibi,
+  isPublicPath,
+  type AlibiHandle,
+  type AlibiInitOptions,
+} from "./core.js";
 export { ControlPlaneClient } from "./client.js";
 export {
   computeBackoffMs,

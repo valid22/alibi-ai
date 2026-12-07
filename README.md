@@ -51,12 +51,19 @@ docker compose up --build
 | Service | URL |
 |---------|-----|
 | Control plane UI + API | http://127.0.0.1:4100 |
-| Demo coffee (FastAPI) | http://127.0.0.1:4200 |
-| Demo coffee (Express, optional) | `docker compose --profile node up` → :4201 |
+| **Corner Cup** coffee shop website | http://127.0.0.1:4200/ |
+| Coffee API (fail-closed without sandbox) | same host — `/menu`, `/orders`, … |
+| Demo coffee (Express API, optional) | `docker compose --profile node up` → :4201 |
 | Postgres | `postgres://alibi:alibi@127.0.0.1:5432/alibi_sandbox` (schema `alibi_sandbox`) |
 | Redis | `redis://127.0.0.1:6379/1` (prefix `alibi:`) |
 
-### 2. Smoke: record → verify-live
+### 2. Record from the coffee shop
+
+1. Open http://127.0.0.1:4100 → **Record** → **As Junnu** → **Start**.
+2. **Corner Cup** opens with session/sandbox query params; order a latte → pay. Steps stream into the Record timeline.
+3. **Stop** → **Save as case**. Use **Open Corner Cup** if the browser blocked the popup.
+
+### 3. Smoke: record → verify-live
 
 ```bash
 ./scripts/smoke_record_verify.sh
@@ -65,12 +72,12 @@ docker compose up --build
 What the script does, in order (as **Junnu**):
 
 1. Seeds menu data and captures a **baseline** (SQL + Redis snapshot).
-2. Starts Junnu’s **Record** session (`recorder: Junnu`, warm-pool checkout, `x-alibi-api-key: junnu-key-demo`).
+2. Starts Junnu’s **Record** session (`recorder: junnu`, warm-pool checkout, `x-alibi-api-key: junnu-key-demo`).
 3. Drives `/menu` → `/orders` → `/orders/:id/pay` with `x-alibi-sandbox: 1` and the session/sandbox headers.
 4. **Saves a case** from Junnu’s session (now project-shared).
 5. Runs **verify-live** (control plane replays with `x-alibi-mode: verify`; SDK restores baseline, diffs, reports the run — Laddu could run this next).
 
-Open http://127.0.0.1:4100 to inspect Junnu’s case, step timeline, and run diffs. In the UI, pick **As Junnu** (default), open a case, and click **Run verify-live**; or use **Record** → Start → Stop → **Save as case**.
+Open http://127.0.0.1:4100 to inspect Junnu’s case, step timeline, and run diffs.
 
 Prove concurrent isolation (Junnu + Laddu each get a distinct `sandboxId`): `./scripts/smoke_junnu_laddu_sandboxes.sh`.  
 Isolation 5–6 smoke: `./scripts/smoke_isolation_56.sh`.

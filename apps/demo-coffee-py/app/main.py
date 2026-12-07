@@ -1,7 +1,11 @@
 """
 Alibi demo — FastAPI coffee shop with real Postgres + Redis side effects.
 
-Endpoints:
+Website (public, no sandbox header):
+  GET  /                  Corner Cup shop UI
+  GET  /static/*          CSS / JS
+
+API (fail-closed in record/verify — requires x-alibi-sandbox):
   GET  /health
   GET  /menu
   POST /orders            { drinkId, qty }
@@ -15,12 +19,17 @@ from __future__ import annotations
 
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any, Optional
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from alibi_sdk import alibi, create_postgres_plugin, create_redis_plugin
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 DATABASE_URL = os.environ.get(
     "DATABASE_URL",
@@ -47,6 +56,8 @@ alibi.init(
     control_plane_url=os.environ.get(
         "ALIBI_CONTROL_PLANE_URL", "http://127.0.0.1:4100"
     ),
+    # Shop HTML/CSS/JS are public; /menu|/orders|/pay stay fail-closed.
+    public_paths=("/", "/static"),
 )
 
 
@@ -60,8 +71,19 @@ async def lifespan(_app: FastAPI):
     await sql.close()
 
 
-app = FastAPI(title="Alibi Coffee Shop", lifespan=lifespan)
+app = FastAPI(title="Corner Cup — Alibi demo", lifespan=lifespan)
 app.middleware("http")(alibi.middleware)
+if STATIC_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+@app.get("/")
+async def shop_home() -> FileResponse:
+    """Corner Cup website — open from Record Start with session/sandbox query."""
+    index = STATIC_DIR / "index.html"
+    if not index.is_file():
+        raise HTTPException(status_code=404, detail="shop UI missing")
+    return FileResponse(index, media_type="text/html; charset=utf-8")
 
 
 class OrderIn(BaseModel):
