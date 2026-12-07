@@ -1,6 +1,6 @@
 ---
 title: "Quick Start"
-description: "Clone the repo, start Compose, and run the first Record → verify-live loop as Junnu."
+description: "Clone the repo, start Compose, open Corner Cup, and run the first Record → verify-live loop as Junnu."
 ---
 
 Shortest path: **Docker Compose** (Python demo + Postgres + Redis + control plane).
@@ -16,14 +16,25 @@ docker compose up --build
 | Service | URL |
 |---------|-----|
 | Control plane UI + API | http://127.0.0.1:4100 |
-| Demo coffee (FastAPI) | http://127.0.0.1:4200 |
-| Demo coffee (Express, optional) | `docker compose --profile node up` → :4201 |
+| **Corner Cup** coffee shop website | http://127.0.0.1:4200/ |
+| Coffee API (same process; fail-closed) | `/menu`, `/orders`, `/orders/:id/pay` |
+| Demo coffee (Express API, optional) | `docker compose --profile node up` → :4201 |
 | Postgres | `postgres://alibi:alibi@127.0.0.1:5432/alibi_sandbox` (schema `alibi_sandbox`) |
 | Redis | `redis://127.0.0.1:6379/1` (prefix `alibi:`) |
 
 You do **not** need a host `pnpm build` before Compose — the control-plane image builds and runs from `/app`.
 
-## 2. Smoke: record → verify-live
+## 2. Record from the coffee shop website
+
+1. Open http://127.0.0.1:4100 → **Record**.
+2. Pick **As Junnu** (default) → **Start**.
+3. The control plane opens **Corner Cup** (`http://127.0.0.1:4200/?sessionId=…&sandboxId=…`). The shop stamps sandbox headers on every API call — bare `/menu` without a sandbox still returns fail-closed JSON (by design).
+4. Order a latte (or Laddu’s espresso) → **Pay now**. Steps appear on the Record timeline.
+5. Back in the control plane: **Stop** → **Save as case**.
+
+Use **Open Corner Cup** on the Record sidebar if the popup was blocked.
+
+## 3. Smoke: record → verify-live (automated)
 
 ```bash
 ./scripts/smoke_record_verify.sh
@@ -32,12 +43,12 @@ You do **not** need a host `pnpm build` before Compose — the control-plane ima
 What the script does, in order (as **Junnu**):
 
 1. Seeds menu data and captures a **baseline** (SQL + Redis snapshot).
-2. Starts Junnu’s **Record** session (`recorder: Junnu`, warm-pool checkout, `x-alibi-api-key: junnu-key-demo`).
+2. Starts Junnu’s **Record** session (`recorder: junnu`, warm-pool checkout, `x-alibi-api-key: junnu-key-demo`).
 3. Drives `/menu` → `/orders` → `/orders/:id/pay` with `x-alibi-sandbox: 1` and the session/sandbox headers.
 4. **Saves a case** from Junnu’s session (now project-shared).
 5. Runs **verify-live** (control plane replays with `x-alibi-mode: verify`; SDK restores baseline, diffs, reports the run — Laddu could run this next).
 
-Open http://127.0.0.1:4100 to inspect Junnu’s case, step timeline, and run diffs. In the UI, pick **As Junnu** (default), open a case, and click **Run verify-live**; or use **Record** → Start → Stop → **Save as case**.
+Open http://127.0.0.1:4100 to inspect Junnu’s case, step timeline, and run diffs. In the UI, pick **As Junnu** (default), open a case, and click **Run verify-live**.
 
 Prove concurrent isolation (Junnu + Laddu each get a distinct `sandboxId`):
 
@@ -51,7 +62,7 @@ Isolation 5–6 smoke:
 ./scripts/smoke_isolation_56.sh
 ```
 
-## 3. Manual curl (Junnu records one step)
+## 4. Manual curl (Junnu records one step)
 
 ```bash
 # Junnu starts a private Record session
@@ -88,7 +99,7 @@ ALIBI_MODE=record \
 uvicorn app.main:app --app-dir apps/demo-coffee-py --port 4200
 ```
 
-Then run `./scripts/smoke_record_verify.sh`.
+Then open http://127.0.0.1:4200/ or run `./scripts/smoke_record_verify.sh`.
 
 ## Next
 

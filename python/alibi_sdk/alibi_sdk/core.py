@@ -27,6 +27,31 @@ from .sandbox import (
 logger = logging.getLogger("alibi.sdk")
 
 
+def _parse_public_paths(raw: Optional[str]) -> tuple[str, ...]:
+    """Parse colon- or comma-separated public path prefixes from env."""
+    if not raw:
+        return ()
+    parts = []
+    for chunk in raw.replace(",", ":").split(":"):
+        p = chunk.strip()
+        if p:
+            parts.append(p if p.startswith("/") else f"/{p}")
+    return tuple(parts)
+
+
+def is_public_path(path: str, public_paths: Sequence[str]) -> bool:
+    """True when path is exempt from sandbox fail-closed (static UI, etc.)."""
+    for prefix in public_paths:
+        if prefix == "/":
+            if path == "/":
+                return True
+            continue
+        normalized = prefix.rstrip("/") or "/"
+        if path == normalized or path.startswith(normalized + "/"):
+            return True
+    return False
+
+
 @dataclass
 class AlibiOptions:
     project: str
@@ -41,6 +66,8 @@ class AlibiOptions:
     fail_closed: bool = True
     # Redact secrets/PII from uploaded step bodies.
     redact: bool = True
+    # Path prefixes that skip middleware (HTML/static). API routes stay fail-closed.
+    public_paths: tuple[str, ...] = ()
 
 
 class Alibi:
@@ -66,6 +93,7 @@ class Alibi:
         sandbox_id: Optional[str] = None,
         fail_closed: Optional[bool] = None,
         redact: Optional[bool] = None,
+        public_paths: Optional[Sequence[str]] = None,
     ) -> None:
         header = (
             sandbox_header
@@ -80,6 +108,12 @@ class Alibi:
             )
         if redact is None:
             redact = os.environ.get("ALIBI_REDACT", "1") not in ("0", "false", "False")
+        if public_paths is None:
+            paths = _parse_public_paths(os.environ.get("ALIBI_PUBLIC_PATHS"))
+        else:
+            paths = tuple(
+                p if str(p).startswith("/") else f"/{p}" for p in public_paths
+            )
         self.options = AlibiOptions(
             project=project,
             plugins=list(plugins or []),
@@ -92,6 +126,7 @@ class Alibi:
             sandbox_id=sandbox_id or os.environ.get("ALIBI_SANDBOX_ID"),
             fail_closed=bool(fail_closed),
             redact=bool(redact),
+            public_paths=paths,
         )
         self._client = None
         self._verify_step_counter = 0
@@ -184,6 +219,10 @@ class Alibi:
     ) -> Response:
         mode = self.get_mode(request)
         if mode == "off" or self.options is None:
+            return await call_next(request)
+
+        # Static / HTML public paths skip fail-closed and recording.
+        if is_public_path(request.url.path, self.options.public_paths):
             return await call_next(request)
 
         header = self.options.sandbox_header

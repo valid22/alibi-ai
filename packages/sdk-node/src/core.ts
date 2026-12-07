@@ -39,6 +39,30 @@ export interface AlibiInitOptions {
   failClosed?: boolean;
   /** Redact secrets/PII from uploaded step bodies (default on). */
   redact?: boolean;
+  /** Path prefixes that skip middleware (HTML/static). API routes stay fail-closed. */
+  publicPaths?: string[];
+}
+
+function parsePublicPaths(raw: string | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .replace(/,/g, ":")
+    .split(":")
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => (p.startsWith("/") ? p : `/${p}`));
+}
+
+export function isPublicPath(path: string, publicPaths: string[]): boolean {
+  for (const prefix of publicPaths) {
+    if (prefix === "/") {
+      if (path === "/") return true;
+      continue;
+    }
+    const normalized = prefix.replace(/\/$/, "") || "/";
+    if (path === normalized || path.startsWith(`${normalized}/`)) return true;
+  }
+  return false;
 }
 
 export interface AlibiHandle {
@@ -113,6 +137,8 @@ class Alibi implements AlibiHandle {
     const failClosed =
       options.failClosed ?? envFlag("ALIBI_FAIL_CLOSED", true);
     const redact = options.redact ?? envFlag("ALIBI_REDACT", true);
+    const publicPaths =
+      options.publicPaths ?? parsePublicPaths(process.env.ALIBI_PUBLIC_PATHS);
     this.options = {
       ...options,
       sandboxHeader:
@@ -127,6 +153,7 @@ class Alibi implements AlibiHandle {
       sandboxId: options.sandboxId ?? process.env.ALIBI_SANDBOX_ID,
       failClosed,
       redact,
+      publicPaths,
     };
     this._client = null;
     this.verifyStepCounter = 0;
@@ -230,6 +257,11 @@ class Alibi implements AlibiHandle {
   ): Promise<void> {
     const mode = this.getMode(req);
     if (mode === "off" || !this.options) {
+      next();
+      return;
+    }
+
+    if (isPublicPath(req.path, this.options.publicPaths ?? [])) {
       next();
       return;
     }

@@ -1,14 +1,18 @@
-# Demo coffee shop (Python / FastAPI)
+# Demo coffee shop (Python / FastAPI) — Corner Cup
 
 Primary demo for Alibi record → verify-live (why mocks alone fail on multi-store checkout):
 
-- Junnu’s journey: `GET /menu` → `POST /orders` → `POST /orders/:id/pay`
+- **Website:** `GET /` serves **Corner Cup** (`app/static/`) — menu, place order, pay
+- Junnu’s journey: `GET /menu` → `POST /orders` → `POST /orders/:id/pay` (fail-closed without sandbox headers)
+- Shop JS reads `sessionId` / `sandboxId` from query or `localStorage` and stamps headers on `fetch`
 - **Postgres** sandbox schema (`alibi_sandbox`) — `menu_items`, `orders`, `payments`
 - **Redis** sandbox DB/prefix — menu cache + order status keys + id sequences
-- Alibi SDK middleware (`ALIBI_MODE=off|record|verify`)
+- Alibi SDK middleware (`ALIBI_MODE=off|record|verify`) with `public_paths=("/", "/static")`
 - Smoke: `./scripts/smoke_record_verify.sh` (Junnu); concurrent: `./scripts/smoke_junnu_laddu_sandboxes.sh`
 
 Why this beats mocks alone: [docs/use-cases.md](../../docs/use-cases.md).
+
+Getting Started: Compose up → control plane **Record → Start** opens Corner Cup with the active sandbox.
 
 ## Local (without Docker)
 

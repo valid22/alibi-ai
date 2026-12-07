@@ -35,8 +35,9 @@ docker compose up --build
 | Service | URL |
 |---------|-----|
 | Control plane | http://127.0.0.1:4100 |
-| Demo coffee (FastAPI) | http://127.0.0.1:4200 |
-| Express demo (optional) | `docker compose --profile node up` → :4201 |
+| **Corner Cup** coffee shop website | http://127.0.0.1:4200/ |
+| Coffee API (fail-closed) | `/menu`, `/orders`, `/orders/:id/pay` on :4200 |
+| Express demo API (optional) | `docker compose --profile node up` → :4201 |
 
 Sandbox defaults:
 
@@ -58,15 +59,21 @@ Numbered what it does:
 4. **Saves a case** from Junnu’s session (Laddu can see it afterward).
 5. Runs `POST /api/projects/demo-coffee/verify-live` (replays with `x-alibi-mode: verify`; SDK restores baseline, diffs, reports the run).
 
-### 3. Inspect in the UI
+### 3. Record from the Corner Cup website
+
+1. Open http://127.0.0.1:4100 → **Record** → **As Junnu** → **Start**.
+2. The UI opens **Corner Cup** at `http://127.0.0.1:4200/` with `sessionId` + `sandboxId` query params (also stored in `localStorage`). The shop’s `fetch` calls stamp `x-alibi-sandbox` / session / sandbox headers so the API stays fail-closed for bare browser hits without a session.
+3. Place an order → **Pay now** → watch steps on the Record timeline → **Stop** → **Save as case**.
+
+### 4. Inspect in the UI
 
 Open http://127.0.0.1:4100 — Junnu’s case timeline, run diffs, approve queue.
 
 UI tips (demo keys are seeded automatically):
 
 - Top bar **As** selector defaults to **Junnu** (`junnu-key-demo`); switch to Laddu to verify Junnu’s saved case.
-- On a case, **Run verify-live** posts to the API (target from `DEMO_TARGET_URL`, default `http://demo-coffee-py:4200` in Compose).
-- **Record** → Start → drive the coffee API → Stop → **Save as case** (owner follows the selected actor).
+- On a case, **Run verify-live** posts to the API (target from `DEMO_TARGET_URL`, default `http://demo-coffee-py:4200` in Compose; browser shop URL is `DEMO_PUBLIC_URL` → `http://127.0.0.1:4200`).
+- **Open Corner Cup** on Record reopens the shop if the Start popup was blocked.
 
 ### Extra smokes
 

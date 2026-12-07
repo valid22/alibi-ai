@@ -7,8 +7,8 @@ Backend capture remains primary (one inbound API = one step). Browser recording 
 ## How it works
 
 1. Start Junnu’s Record session in the control plane (sandbox checkout as usual; `junnu-key-demo`).
-2. Open the **Browser drive** panel on `/record`.
-3. Enter the target app URL and use **Navigate / Click / Fill / Submit** (or load `recorder.js` on the app page).
+2. Prefer **Open Corner Cup** / the Start popup — the demo website at `:4200` already stamps sandbox headers on API calls.
+3. Optionally use the **Browser drive** panel on `/record` for extra documentary UI steps, or load `recorder.js` on the app page.
 4. Each action POSTs to `POST /api/sessions/:id/browser-steps` and appears on the step timeline with `source: "browser"`.
 5. SDK middleware continues to capture API side effects for the same session when the app is hit with sandbox headers.
 

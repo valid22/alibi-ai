@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Corner Cup — coffee for the late shift</title>
+    <meta
+      name="description"
+      content="Corner Cup coffee shop — menu, order, and pay. Junnu’s latte and Laddu’s espresso live here."
+    />
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="brand">
+        <span class="brand-mark">Corner Cup</span>
+        <span class="brand-sub">Open late · pour over &amp; espresso</span>
+      </div>
+      <div id="sandbox-pill" class="sandbox-pill missing" role="status">
+        Waiting for a Record sandbox…
+      </div>
+    </header>
+
+    <section class="hero" aria-label="Corner Cup hero">
+      <div class="hero-atmosphere" aria-hidden="true"></div>
+      <div class="hero-cup" aria-hidden="true"></div>
+      <div class="hero-copy">
+        <h1>Corner Cup</h1>
+        <p class="hero-lede">
+          Steam on the window, espresso on the bar. Order Junnu’s usual latte or
+          Laddu’s double shot — then settle the ticket before the next rush.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#menu">See today’s menu</a>
+          <button class="btn btn-ghost" type="button" id="refresh-menu">
+            Refresh drinks
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <main id="menu" class="menu-section">
+      <h2>Today’s menu</h2>
+      <p class="section-lede">
+        Pick a drink, set a quantity, and place the order. Pay when the ticket
+        lands — the bar keeps SQL and Redis honest for every checkout.
+      </p>
+      <div id="menu-grid" class="menu-grid" aria-live="polite"></div>
+
+      <section id="ticket" class="ticket" aria-live="polite">
+        <h3>Open ticket</h3>
+        <p id="ticket-meta" class="ticket-meta"></p>
+        <div class="ticket-actions">
+          <label class="tip-field">
+            Tip (¢)
+            <input id="tip-cents" type="number" min="0" step="25" value="0" />
+          </label>
+          <button class="btn btn-primary" type="button" id="pay-order">
+            Pay now
+          </button>
+        </div>
+        <p id="status-line" class="status-line"></p>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      Corner Cup · demo coffee shop for Alibi record → verify-live · API stays
+      fail-closed without a sandbox.
+    </footer>
+
+    <script src="/static/shop.js" defer></script>
+  </body>
+</html>

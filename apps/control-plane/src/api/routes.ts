@@ -96,14 +96,22 @@ api.get("/health", (_req, res) => {
   res.json({ ok: true, service: "alibi-control-plane" });
 });
 
-/** UI/demo bootstrap — target URL the control plane uses for verify-live. */
+/** UI/demo bootstrap — verify-live target + browser shop URL. */
 api.get("/config", (_req, res) => {
+  const demoTargetUrl = (
+    process.env.DEMO_TARGET_URL ||
+    "http://127.0.0.1:4200"
+  ).replace(/\/$/, "");
+  // Browser-facing shop (Compose uses an internal DEMO_TARGET_URL for verify-live).
+  const demoShopUrl = (
+    process.env.DEMO_PUBLIC_URL ||
+    process.env.DEMO_SHOP_URL ||
+    "http://127.0.0.1:4200"
+  ).replace(/\/$/, "");
   res.json({
     projectId: "demo-coffee",
-    demoTargetUrl: (
-      process.env.DEMO_TARGET_URL ||
-      "http://127.0.0.1:4200"
-    ).replace(/\/$/, ""),
+    demoTargetUrl,
+    demoShopUrl,
     demoActors: [
       { name: "Junnu", apiKey: "junnu-key-demo" },
       { name: "Laddu", apiKey: "laddu-key-demo" },

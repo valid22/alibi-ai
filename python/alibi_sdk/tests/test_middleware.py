@@ -97,6 +97,37 @@ def test_mode_record_requires_sandbox_fail_closed(monkeypatch):
     assert res.json()["error"].startswith("sandbox header required")
 
 
+def test_public_paths_skip_fail_closed(monkeypatch):
+    monkeypatch.setenv("ALIBI_MODE", "record")
+    alibi.init(
+        project="demo",
+        plugins=[],
+        control_plane_url="http://cp.test",
+        public_paths=("/", "/static"),
+    )
+    app = FastAPI()
+    app.middleware("http")(alibi.middleware)
+
+    @app.get("/")
+    def home():
+        return {"shop": True}
+
+    @app.get("/static/app.js")
+    def asset():
+        return {"js": True}
+
+    @app.get("/menu")
+    def menu():
+        return {"items": []}
+
+    client = TestClient(app)
+    assert client.get("/").status_code == 200
+    assert client.get("/static/app.js").status_code == 200
+    denied = client.get("/menu")
+    assert denied.status_code == 403
+    assert denied.json()["error"].startswith("sandbox header required")
+
+
 def test_mode_record_allow_unmarked_when_fail_closed_off(monkeypatch):
     monkeypatch.setenv("ALIBI_MODE", "record")
     monkeypatch.setenv("ALIBI_FAIL_CLOSED", "0")
