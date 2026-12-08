@@ -15,6 +15,7 @@ import express from "express";
 import {
   alibi,
   getSandboxBinding,
+  suspendObservationsAsync,
 } from "@alibi/sdk-node";
 import { createPostgresPlugin } from "@alibi/plugin-sql";
 import { createRedisPlugin } from "@alibi/plugin-redis";
@@ -55,9 +56,10 @@ async function nextId(kind: string): Promise<string> {
   return `${kind}_${n}`;
 }
 
-async function seedMenu(force = false): Promise<
-  Array<{ id: string; name: string; priceCents: number }>
-> {
+type MenuItem = { id: string; name: string; priceCents: number };
+
+async function seedMenu(force = false): Promise<MenuItem[]> {
+  /** Seed into the *active* sandbox schema/prefix (ALS binding). */
   const existing = await sql.fetch(
     "SELECT id, name, price_cents FROM menu_items ORDER BY id",
   );
@@ -67,7 +69,10 @@ async function seedMenu(force = false): Promise<
       name: String(r.name),
       priceCents: Number(r.price_cents),
     }));
-    await redis.set("menu:v1", cached);
+    // Never leave an empty list sticky in Redis.
+    if (cached.length) {
+      await redis.set("menu:v1", cached);
+    }
     const client = await redis.connect();
     if ((await client.get(redis.key("seq:ord"))) == null) {
       await client.set(redis.key("seq:ord"), "0");
@@ -110,6 +115,23 @@ async function seedMenu(force = false): Promise<
   return cached;
 }
 
+function isNonEmptyMenu(value: unknown): value is MenuItem[] {
+  return Array.isArray(value) && value.length > 0;
+}
+
+async function ensureMenuForSandbox(): Promise<MenuItem[]> {
+  /**
+   * Guarantee the active sandbox has menu rows + a non-empty Redis cache.
+   * Observations suspended so Record → GET /menu does not capture seed INSERTs.
+   */
+  return suspendObservationsAsync(async () => {
+    const cached = await redis.get("menu:v1");
+    if (isNonEmptyMenu(cached)) return cached;
+    // Treat [] / missing as a miss — empty must never stick across a fixed seed.
+    return seedMenu(false);
+  });
+}
+
 app.get("/health", (_req, res) => {
   const binding = getSandboxBinding();
   res.json({
@@ -124,21 +146,15 @@ app.get("/health", (_req, res) => {
 
 app.get("/menu", async (_req, res, next) => {
   try {
-    let items = (await redis.get("menu:v1")) as
-      | Array<{ id: string; name: string; priceCents: number }>
-      | null;
-    if (!items) {
-      const rows = await sql.fetch(
-        "SELECT id, name, price_cents FROM menu_items ORDER BY id",
-      );
-      items = rows.map((r) => ({
-        id: String(r.id),
-        name: String(r.name),
-        priceCents: Number(r.price_cents),
-      }));
-      await redis.set("menu:v1", items);
+    // Warm-pool / Record sandboxes have schema but no rows until seeded.
+    // Auto-seed quietly, then read under observation so verify matches.
+    await ensureMenuForSandbox();
+    let items = (await redis.get("menu:v1")) as MenuItem[] | null;
+    // JS treats [] as truthy — never return/stick an empty cached menu.
+    if (!isNonEmptyMenu(items)) {
+      items = await ensureMenuForSandbox();
     }
-    res.json({ items });
+    res.json({ items: isNonEmptyMenu(items) ? items : [] });
   } catch (err) {
     next(err);
   }

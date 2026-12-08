@@ -27,7 +27,12 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from alibi_sdk import alibi, create_postgres_plugin, create_redis_plugin
+from alibi_sdk import (
+    alibi,
+    create_postgres_plugin,
+    create_redis_plugin,
+    suspend_observations,
+)
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -103,15 +108,21 @@ async def next_id(kind: str) -> str:
     return f"{kind}_{n}"
 
 
+def _menu_cached(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        {"id": r["id"], "name": r["name"], "priceCents": r["price_cents"]}
+        for r in rows
+    ]
+
+
 async def seed_menu(*, force: bool = False) -> list[dict[str, Any]]:
+    """Seed menu into the *active* sandbox schema/prefix (ALS binding)."""
     existing = await sql.fetch("SELECT id, name, price_cents FROM menu_items ORDER BY id")
     if existing and not force:
-        # Keep Redis menu cache warm
-        cached = [
-            {"id": r["id"], "name": r["name"], "priceCents": r["price_cents"]}
-            for r in existing
-        ]
-        await redis.set("menu:v1", cached)
+        # Keep Redis menu cache warm — never leave an empty list sticky.
+        cached = _menu_cached(existing)
+        if cached:
+            await redis.set("menu:v1", cached)
         # Ensure counters exist
         client = await redis.connect()
         if await client.get(redis._key("seq:ord")) is None:
@@ -149,6 +160,21 @@ async def seed_menu(*, force: bool = False) -> list[dict[str, Any]]:
     return cached
 
 
+async def ensure_menu_for_sandbox() -> list[dict[str, Any]]:
+    """
+    Guarantee the active sandbox has menu rows + a non-empty Redis cache.
+
+    Runs with observations suspended so Record → GET /menu does not capture
+    seed INSERTs (verify-live restores the baseline menu and must match).
+    """
+    with suspend_observations():
+        cached = await redis.get("menu:v1")
+        if isinstance(cached, list) and len(cached) > 0:
+            return cached
+        # Treat [] / missing as a miss — empty must never stick across a fixed seed.
+        return await seed_menu(force=False)
+
+
 @app.get("/health")
 async def health() -> dict[str, Any]:
     return {
@@ -167,17 +193,14 @@ async def health() -> dict[str, Any]:
 
 @app.get("/menu")
 async def menu() -> dict[str, Any]:
+    # Warm-pool / Record sandboxes have schema but no rows until seeded.
+    # Auto-seed quietly, then read under observation so verify matches.
+    await ensure_menu_for_sandbox()
     items = await redis.get("menu:v1")
-    if not items:
-        rows = await sql.fetch(
-            "SELECT id, name, price_cents FROM menu_items ORDER BY id"
-        )
-        items = [
-            {"id": r["id"], "name": r["name"], "priceCents": r["price_cents"]}
-            for r in rows
-        ]
-        await redis.set("menu:v1", items)
-    return {"items": items}
+    if not isinstance(items, list) or len(items) == 0:
+        # Defensive: never cache or return a sticky empty menu.
+        items = await ensure_menu_for_sandbox()
+    return {"items": items if isinstance(items, list) else []}
 
 
 @app.post("/orders", status_code=201)

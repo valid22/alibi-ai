@@ -16,7 +16,9 @@ curl -sf "$CP/api/health" | tee /tmp/alibi-cp-health.json
 curl -sf "${HDR[@]}" "$DEMO/health" | tee /tmp/alibi-demo-health.json
 echo
 
-echo "== seed + capture baseline =="
+echo "== seed default schema + capture baseline =="
+# Baseline capture still needs an explicit seed of the shared schema.
+# Per-sandbox menu is auto-seeded on first GET /menu (no manual seed step).
 curl -sf "${HDR[@]}" -X POST "$DEMO/admin/seed" | tee /tmp/alibi-seed.json
 echo
 curl -sf "${HDR[@]}" -X POST "$DEMO/admin/capture-baseline" | tee /tmp/alibi-baseline.json
@@ -30,19 +32,22 @@ SID=$(python3 -c "import json,sys; print(json.load(sys.stdin)['id'])" <<<"$SESSI
 SBX=$(python3 -c "import json,sys; print(json.load(sys.stdin).get('sandboxId') or '')" <<<"$SESSION")
 echo "sandbox_id=$SBX"
 
-echo "== drive demo (SDK uploads steps) =="
+echo "== drive demo (SDK uploads steps; menu auto-seeds the sandbox) =="
 export ALIBI_SESSION_ID="$SID"
 SBXH=(-H "x-alibi-session-id: $SID")
-SBX_ONLY=()
 if [[ -n "$SBX" ]]; then
   SBXH+=(-H "x-alibi-sandbox-id: $SBX")
-  SBX_ONLY=(-H "x-alibi-sandbox-id: $SBX")
 fi
-# Seed the checked-out sandbox without a session id so seed is not recorded as a case step.
-curl -sf "${HDR[@]}" "${SBX_ONLY[@]}" -X POST "$DEMO/admin/seed" | tee /tmp/alibi-sandbox-seed.json
-echo
 curl -sf "${HDR[@]}" "${SBXH[@]}" "$DEMO/menu" | tee /tmp/alibi-menu.json
 echo
+# Fail fast if auto-seed did not populate the checked-out sandbox.
+python3 - <<'PY'
+import json, sys
+menu = json.load(open("/tmp/alibi-menu.json"))
+items = menu.get("items") or []
+assert items, f"menu empty after Record Start sandbox — auto-seed failed: {menu}"
+print(f"menu_ok items={len(items)} ids={[i.get('id') for i in items]}")
+PY
 ORDER=$(curl -sf "${HDR[@]}" "${SBXH[@]}" \
   -X POST "$DEMO/orders" -d '{"drinkId":"latte","qty":1}')
 echo "$ORDER" | tee /tmp/alibi-order.json

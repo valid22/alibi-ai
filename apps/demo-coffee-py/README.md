@@ -12,7 +12,7 @@ Primary demo for Alibi record → verify-live (why mocks alone fail on multi-sto
 
 Why this beats mocks alone: [docs/use-cases.md](../../docs/use-cases.md).
 
-Getting Started: Compose up → control plane **Record → Start** opens Corner Cup with the active sandbox.
+Getting Started: Compose up → control plane **Record → Start** opens Corner Cup with the active sandbox. Menu auto-seeds into that sandbox on first `GET /menu` (no manual `/admin/seed`).
 
 ## Local (without Docker)
 

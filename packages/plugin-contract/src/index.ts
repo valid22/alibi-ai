@@ -150,6 +150,25 @@ export async function runWithSpanAsync<T>(
   return spanAls.run({ span, buffer: new ObservationBuffer() }, fn);
 }
 
+/**
+ * Run fn without appending to the current span's observation buffer.
+ * Nested ALS keeps the same span but uses a throwaway buffer so demo
+ * auto-seed (etc.) does not pollute record/verify mutations.
+ */
+export function suspendObservations<T>(fn: () => T): T {
+  const store = spanAls.getStore();
+  if (!store) return fn();
+  return spanAls.run({ span: store.span, buffer: new ObservationBuffer() }, fn);
+}
+
+export async function suspendObservationsAsync<T>(
+  fn: () => Promise<T>,
+): Promise<T> {
+  const store = spanAls.getStore();
+  if (!store) return fn();
+  return spanAls.run({ span: store.span, buffer: new ObservationBuffer() }, fn);
+}
+
 /* ─── Sandbox binding (isolation modes 1–6) ─── */
 
 export type IsolationMode =
