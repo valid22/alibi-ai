@@ -53,9 +53,9 @@ Sandbox defaults:
 
 Numbered what it does:
 
-1. Seeds menu + captures a **baseline** (SQL tables + Redis keys) into the control plane.
+1. Seeds the shared schema + captures a **baseline** (SQL tables + Redis keys) into the control plane.
 2. Starts **Junnu’s** Record session (warm-pool checkout; `x-alibi-api-key: junnu-key-demo`, `recorder: Junnu`).
-3. Drives Junnu’s checkout `/menu` → `/orders` → `/orders/:id/pay` with sandbox + session headers (SDK uploads steps with real mutations).
+3. Drives junnu’s checkout `/menu` → `/orders` → `/orders/:id/pay` with sandbox + session headers (first `/menu` auto-seeds that sandbox; SDK uploads steps with real mutations).
 4. **Saves a case** from Junnu’s session (Laddu can see it afterward).
 5. Runs `POST /api/projects/demo-coffee/verify-live` (replays with `x-alibi-mode: verify`; SDK restores baseline, diffs, reports the run).
 
@@ -63,7 +63,8 @@ Numbered what it does:
 
 1. Open http://127.0.0.1:4100 → **Record** → **As Junnu** → **Start**.
 2. The UI opens **Corner Cup** at `http://127.0.0.1:4200/` with `sessionId` + `sandboxId` query params (also stored in `localStorage`). The shop’s `fetch` calls stamp `x-alibi-sandbox` / session / sandbox headers so the API stays fail-closed for bare browser hits without a session.
-3. Place an order → **Pay now** → watch steps on the Record timeline → **Stop** → **Save as case**.
+3. Today’s menu loads automatically — each Record sandbox auto-seeds `menu_items` on first `GET /menu` (no manual `/admin/seed`).
+4. Place an order → **Pay now** → watch steps on the Record timeline → **Stop** → **Save as case**.
 
 ### 4. Inspect in the UI
 

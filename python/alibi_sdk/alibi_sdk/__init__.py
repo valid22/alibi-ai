@@ -2,7 +2,13 @@
 
 from .backoff import compute_backoff_ms, retry_with_backoff
 from .client import ControlPlaneClient
-from .context import AlibiMode, SpanContext, get_buffer, get_span
+from .context import (
+    AlibiMode,
+    SpanContext,
+    get_buffer,
+    get_span,
+    suspend_observations,
+)
 from .core import Alibi, AlibiOptions, alibi_singleton
 from .observability import metrics
 from .offline_queue import OfflineQueue, FlushResult, get_offline_queue
@@ -67,4 +73,5 @@ __all__ = [
     "redact_value",
     "require_pinned_binding",
     "retry_with_backoff",
+    "suspend_observations",
 ]

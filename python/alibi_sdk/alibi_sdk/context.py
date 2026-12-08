@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import Any, Literal, Optional
+from typing import Any, Iterator, Literal, Optional
 
 AlibiMode = Literal["off", "record", "verify"]
 
@@ -100,3 +101,18 @@ def end_span(tokens: tuple[Any, Any]) -> ObservationBuffer:
     _current_span.reset(t1)
     _current_buffer.reset(t2)
     return buf
+
+
+@contextmanager
+def suspend_observations() -> Iterator[None]:
+    """
+    Temporarily disable mutation/read capture on the current span.
+
+    Used by demos to auto-seed sandbox data without polluting the recorded
+    step (so verify-live still matches after baseline restore).
+    """
+    token = _current_buffer.set(None)
+    try:
+        yield
+    finally:
+        _current_buffer.reset(token)

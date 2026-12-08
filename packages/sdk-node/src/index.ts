@@ -71,6 +71,8 @@ export {
   sandboxBindingFromApi,
   runWithSpan,
   runWithSpanAsync,
+  suspendObservations,
+  suspendObservationsAsync,
   runWithSandbox,
   runWithSandboxAsync,
   SandboxSafetyError,

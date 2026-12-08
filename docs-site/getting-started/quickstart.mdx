@@ -29,8 +29,9 @@ You do **not** need a host `pnpm build` before Compose — the control-plane ima
 1. Open http://127.0.0.1:4100 → **Record**.
 2. Pick **As Junnu** (default) → **Start**.
 3. The control plane opens **Corner Cup** (`http://127.0.0.1:4200/?sessionId=…&sandboxId=…`). The shop stamps sandbox headers on every API call — bare `/menu` without a sandbox still returns fail-closed JSON (by design).
-4. Order a latte (or Laddu’s espresso) → **Pay now**. Steps appear on the Record timeline.
-5. Back in the control plane: **Stop** → **Save as case**.
+4. Today’s menu loads automatically (latte / espresso / drip) — each Record sandbox auto-seeds `menu_items` on first `GET /menu`. No manual seed step.
+5. Order a latte (or Laddu’s espresso) → **Pay now**. Steps appear on the Record timeline.
+6. Back in the control plane: **Stop** → **Save as case**.
 
 Use **Open Corner Cup** on the Record sidebar if the popup was blocked.
 
@@ -42,9 +43,9 @@ Use **Open Corner Cup** on the Record sidebar if the popup was blocked.
 
 What the script does, in order (as **Junnu**):
 
-1. Seeds menu data and captures a **baseline** (SQL + Redis snapshot).
+1. Seeds the shared schema and captures a **baseline** (SQL + Redis snapshot) for verify-live.
 2. Starts Junnu’s **Record** session (`recorder: junnu`, warm-pool checkout, `x-alibi-api-key: junnu-key-demo`).
-3. Drives `/menu` → `/orders` → `/orders/:id/pay` with `x-alibi-sandbox: 1` and the session/sandbox headers.
+3. Drives `/menu` → `/orders` → `/orders/:id/pay` with `x-alibi-sandbox: 1` and the session/sandbox headers (first `/menu` auto-seeds that sandbox).
 4. **Saves a case** from Junnu’s session (now project-shared).
 5. Runs **verify-live** (control plane replays with `x-alibi-mode: verify`; SDK restores baseline, diffs, reports the run — Laddu could run this next).
 
