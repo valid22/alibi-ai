@@ -137,6 +137,13 @@ async def seed_menu(*, force: bool = False) -> list[dict[str, Any]]:
         {"id": "drip", "name": "House Drip", "price_cents": 250},
     ]
     if force:
+        # Reset only this sandbox's cached orders before reusing order IDs.
+        cache = await redis.connect()
+        prefix = redis._key("order:ord_")
+        stale = [key async for key in cache.scan_iter(match=prefix + "*")
+                 if (key.decode() if isinstance(key, bytes) else key).startswith(prefix)]
+        if stale:
+            await cache.delete(*stale)
         await sql.execute("TRUNCATE TABLE payments CASCADE")
         await sql.execute("TRUNCATE TABLE orders CASCADE")
         await sql.execute("TRUNCATE TABLE menu_items CASCADE")

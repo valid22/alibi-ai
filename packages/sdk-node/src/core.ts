@@ -330,9 +330,13 @@ class Alibi implements AlibiHandle {
       await runWithSpanAsync(span, async () => {
         if (mode === "verify") {
           try {
-            await this.ensureBaselineRestored(span);
+            await this.ensureBaselineRestored(span, req.header("x-alibi-baseline-id"));
           } catch (err) {
             console.error("alibi baseline restore failed", err);
+            if (req.header("x-alibi-baseline-id")) {
+              res.status(409).json({ error: "baseline restore failed" });
+              return;
+            }
           }
         }
 
@@ -438,7 +442,7 @@ class Alibi implements AlibiHandle {
     }
   }
 
-  private async ensureBaselineRestored(span: SpanContext): Promise<void> {
+  private async ensureBaselineRestored(span: SpanContext, requiredId?: string): Promise<void> {
     const runId = span.runId;
     if (!runId) return;
     if (this.baselineRestoredForRun === runId) return;
@@ -448,16 +452,19 @@ class Alibi implements AlibiHandle {
     if (client && this.options) {
       try {
         const baseline = await client.getActiveBaseline(this.options.project);
+        if (requiredId && baseline?.id !== requiredId) throw new Error("active baseline changed");
         if (baseline?.snapshot && typeof baseline.snapshot === "object") {
           snapshotByPlugin = baseline.snapshot as Record<string, unknown>;
         }
       } catch (err) {
+        if (requiredId) throw err;
         console.error("alibi failed to load active baseline", err);
       }
     }
 
     for (const plugin of plugins) {
       const data = snapshotByPlugin[plugin.name];
+      if (requiredId && data == null) throw new Error("missing snapshot for " + plugin.name);
       let handle = this.baselineHandles[plugin.name];
       if (data) {
         handle = {
@@ -481,6 +488,7 @@ class Alibi implements AlibiHandle {
       );
       recordRestore(performance.now() - t0, { plugin: plugin.name });
     }
+    this.caseCache = null;
     this.baselineRestoredForRun = runId;
     this.verifyStepCounter = 0;
   }
@@ -577,6 +585,8 @@ class Alibi implements AlibiHandle {
         passed,
         diffs,
         actual: {
+          baselineId: req.header("x-alibi-baseline-id"),
+          plugins: (this.options?.plugins ?? []).map(p => p.name),
           request: { method: req.method, path: req.path, body: req.body },
           response: { status, body: respBody },
           mutations: obs.mutations,

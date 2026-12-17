@@ -37,6 +37,9 @@ export ALIBI_SESSION_ID="$SID"
 SBXH=(-H "x-alibi-session-id: $SID")
 if [[ -n "$SBX" ]]; then
   SBXH+=(-H "x-alibi-sandbox-id: $SBX")
+  # Reused pool slots can have stale counters. Reset only the allocated demo
+  # sandbox, without the session header so setup is excluded from the case.
+  curl -fsS "${HDR[@]}" -H "x-alibi-sandbox-id: $SBX" -X POST "$DEMO/admin/seed" >/dev/null
 fi
 curl -sf "${HDR[@]}" "${SBXH[@]}" "$DEMO/menu" | tee /tmp/alibi-menu.json
 echo
@@ -60,6 +63,7 @@ echo "== session steps =="
 curl -sf "${AUTH[@]}" "$CP/api/sessions/$SID" | tee /tmp/alibi-session-after.json
 echo
 
+curl -fsS "${AUTH[@]}" -X POST "$CP/api/sessions/$SID/stop" >/dev/null
 echo "== save case =="
 CASE=$(curl -sf "${AUTH[@]}" -X POST "$CP/api/sessions/$SID/save-case" \
   -H 'content-type: application/json' \
@@ -74,4 +78,14 @@ VERIFY=$(curl -sf "${AUTH[@]}" -X POST "$CP/api/projects/demo-coffee/verify-live
   -d "{\"caseId\":\"$CID\",\"targetBaseUrl\":\"$DEMO\"}")
 echo "$VERIFY" | tee /tmp/alibi-verify.json
 echo
+python3 - <<'CHECK'
+import json
+with open("/tmp/alibi-verify.json") as f:
+    result = json.load(f)
+run = result["run"]
+if (run["status"] != "passed" or len(run["stepResults"]) != 3
+        or not all(s["passed"] for s in run["stepResults"])
+        or [r.get("status") for r in result["replay"]] != [200, 201, 200]):
+    raise SystemExit("Checkout did not verify. Inspect /tmp/alibi-verify.json")
+CHECK
 echo "OK — artifacts under /tmp/alibi-*.json"

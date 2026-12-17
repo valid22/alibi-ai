@@ -1,0 +1,14 @@
+{
+  "name": "alibi-ai-agent",
+  "version": "0.1.0",
+  "description": "Record and verify API side effects with Alibi from an agent, CLI or local MCP server",
+  "license": "MIT",
+  "repository": {"type":"git","url":"git+https://github.com/valid22/alibi-ai.git","directory":"skills/alibi"},
+  "type": "module",
+  "engines": {"node": ">=20"},
+  "bin": {"alibi": "scripts/cli.mjs", "alibi-mcp": "scripts/mcp.mjs"},
+  "exports": "./scripts/client.mjs",
+  "files": ["scripts", "SKILL.md", "references"],
+  "scripts": {"test":"node --test test/*.test.mjs"},
+  "dependencies": {"@modelcontextprotocol/sdk":"1.32.2","zod":"^4.0.0"}
+}

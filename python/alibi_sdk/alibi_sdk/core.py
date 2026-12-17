@@ -296,7 +296,11 @@ class Alibi:
                 req_body = None
 
         if mode == "verify":
-            await self._ensure_baseline_restored(span)
+            try:
+                await self._ensure_baseline_restored(span, request.headers.get("x-alibi-baseline-id"))
+            except Exception:
+                reset_sandbox_binding(sandbox_token)
+                raise
 
         tokens = begin_span(span)
         error: Optional[BaseException] = None
@@ -444,7 +448,7 @@ class Alibi:
                 len(obs["mutations"]),
             )
 
-    async def _ensure_baseline_restored(self, span: SpanContext) -> None:
+    async def _ensure_baseline_restored(self, span: SpanContext, required_id: Optional[str] = None) -> None:
         run_id = span.run_id
         if not run_id:
             return
@@ -458,15 +462,21 @@ class Alibi:
         if client:
             try:
                 baseline = await client.get_active_baseline(self.options.project)
+                if required_id and (not baseline or baseline.get("id") != required_id):
+                    raise RuntimeError("active baseline changed")
                 if baseline and baseline.get("snapshot"):
                     snapshot_by_plugin = baseline["snapshot"]
             except Exception:
+                if required_id:
+                    raise
                 logger.exception("failed to load active baseline")
 
         for plugin in self.options.plugins:
             data = snapshot_by_plugin.get(plugin.name)
+            if required_id and data is None:
+                raise RuntimeError("missing snapshot for " + plugin.name)
             handle = handles.get(plugin.name)
-            if data:
+            if data is not None:
                 handle = SnapshotHandle(
                     plugin=plugin.name,
                     ref=f"cp:{plugin.name}",
@@ -487,6 +497,7 @@ class Alibi:
                 (__import__("time").perf_counter() - t0) * 1000,
                 plugin=plugin.name,
             )
+        self._case_cache = None
         self._baseline_restored_for_run = run_id
         self._verify_step_counter = 0
 
@@ -583,6 +594,8 @@ class Alibi:
                     "passed": passed,
                     "diffs": diffs,
                     "actual": {
+                        "baselineId": request.headers.get("x-alibi-baseline-id"),
+                        "plugins": [plugin.name for plugin in self.options.plugins],
                         "request": {
                             "method": request.method,
                             "path": request.url.path,

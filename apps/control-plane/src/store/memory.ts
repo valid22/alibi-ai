@@ -723,11 +723,16 @@ export function finishRun(
 ): RunWithActuals {
   const run = db.runs.get(runId);
   if (!run) throw new Error("run not found");
-  const inferred =
-    run.stepResults.length > 0 && run.stepResults.every((s) => s.passed)
-      ? "passed"
-      : "failed";
-  run.status = opts?.status ?? inferred;
+  const steps = db.cases.get(run.caseId ?? "")?.steps ?? [];
+  const complete = steps.length > 0 &&
+    steps.length === run.stepResults.length &&
+    new Set(run.stepResults.map(r => r.stepId)).size === steps.length &&
+    steps.every((step, i) => {
+      const result = run.stepResults[i];
+      return result?.stepId === step.id && result.passed === true && result.diffs.length === 0;
+    });
+  run.status = opts?.status === "error" ? "error"
+    : complete && (!opts?.status || opts.status === "passed") ? "passed" : "failed";
   run.finishedAt = now();
   persist();
   return run;

@@ -89,6 +89,14 @@ async function seedMenu(force = false): Promise<MenuItem[]> {
     { id: "drip", name: "House Drip", price_cents: 250 },
   ];
   if (force) {
+    // Reset order cache alongside the tables before reusing order IDs.
+    const cache = await redis.connect();
+    const prefix = redis.key("order:ord_");
+    const stale: string[] = [];
+    for await (const key of cache.scanIterator({ MATCH: prefix + "*" })) {
+      if (String(key).startsWith(prefix)) stale.push(String(key));
+    }
+    if (stale.length) await cache.del(stale);
     await sql.execute("TRUNCATE TABLE payments CASCADE");
     await sql.execute("TRUNCATE TABLE orders CASCADE");
     await sql.execute("TRUNCATE TABLE menu_items CASCADE");

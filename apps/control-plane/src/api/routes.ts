@@ -92,8 +92,18 @@ api.use((req, _res, next) => {
   next();
 });
 
+// Dedicated verification deployments can freeze reference data even for direct API calls.
+api.use((req, res, next) => {
+  if (process.env.ALIBI_FREEZE_REFERENCES === "1" && req.method !== "GET" &&
+      /\/(baselines|approve)(\/|$)/i.test(req.path)) {
+    res.status(403).json({ error: "reference data frozen" });
+    return;
+  }
+  next();
+});
+
 api.get("/health", (_req, res) => {
-  res.json({ ok: true, service: "alibi-control-plane" });
+  res.json({ ok: true, service: "alibi-control-plane", agentProtocol: 1 });
 });
 
 /** UI/demo bootstrap — verify-live target + browser shop URL. */
@@ -689,7 +699,7 @@ api.post("/runs/:id/steps", (req, res) => {
     const run = appendRunStep(req.params.id, {
       stepId: req.body?.stepId,
       order: req.body?.order,
-      passed: Boolean(req.body?.passed),
+      passed: req.body?.passed === true,
       diffs: req.body?.diffs ?? [],
       actual: req.body?.actual,
     });
@@ -768,6 +778,7 @@ api.post("/cases/:id/re-record", (req, res) => {
  * Orchestrate verify-live against a target app URL.
  * Replays case steps with sandbox + run headers; SDK reports results.
  */
+const activeReplays = new Set<string>();
 api.post("/projects/:id/verify-live", async (req, res) => {
   const project = db.projects.get(req.params.id);
   if (!project) {
@@ -786,128 +797,166 @@ api.post("/projects/:id/verify-live", async (req, res) => {
     return;
   }
 
-  let run;
-  try {
-    run = startRun(project.id, {
-      caseId,
-      baselineVersion: req.body?.baselineVersion,
-      mode: "verify",
-    });
-  } catch (err) {
-    res.status(400).json({ error: (err as Error).message });
+  const strict = req.body?.agentProtocol === 1;
+  const baseline = db.baselines.get(project.activeBaselineId ?? "");
+  if (strict && (!baseline?.snapshot || !Object.keys(baseline.snapshot).length ||
+      baseline.version !== c.baselineVersion || req.body.baselineVersion !== baseline.version ||
+      req.body.caseVersion !== c.caseVersion || !c.steps.length ||
+      c.steps.some(step => step.source === "browser" || !step.request.path.startsWith("/") ||
+        step.request.path.startsWith("//") || !step.response?.status))) {
+    res.status(409).json({ error: "expected an API case with matching versions and active snapshot" });
     return;
   }
-
-  // Checkout an isolated sandbox for verify (default warm_pool), same as Record.
-  let verifySandbox;
-  try {
-    const isolationMode = (req.body?.isolationMode as IsolationMode) || "warm_pool";
-    verifySandbox = checkoutSandbox(project.id, {
-      isolationMode,
-      sessionId: run.id,
-      recorder: "verify-live",
-    });
-  } catch (err) {
-    res.status(400).json({ error: (err as Error).message });
+  if (activeReplays.has(targetBaseUrl)) {
+    res.status(409).json({ error: "target busy" });
     return;
   }
-
-  const sandboxHeader = String(req.body?.sandboxHeader ?? "x-alibi-sandbox");
-  const replay: Array<{
-    stepOrder: number;
-    path: string;
-    status?: number;
-    error?: string;
-    sandboxId?: string;
-  }> = [];
-
-  /** Map recorded resource ids → live ids from prior responses (e.g. ord_*). */
-  const idMap = new Map<string, string>();
-
-  function rewritePath(path: string): string {
-    let out = path;
-    for (const [from, to] of idMap) {
-      out = out.split(from).join(to);
-    }
-    return out;
-  }
-
-  function rewriteBody(body: unknown): unknown {
-    if (body == null || typeof body !== "object") return body;
-    const raw = JSON.stringify(body);
-    let next = raw;
-    for (const [from, to] of idMap) {
-      next = next.split(JSON.stringify(from)).join(JSON.stringify(to));
-      next = next.split(from).join(to);
-    }
+  activeReplays.add(targetBaseUrl);
+  try {
+    let run;
     try {
-      return JSON.parse(next);
-    } catch {
-      return body;
-    }
-  }
-
-  for (const step of c.steps) {
-    const path = rewritePath(step.request.path);
-    const url = `${targetBaseUrl}${path}`;
-    try {
-      const headers: Record<string, string> = {
-        ...(step.request.headers as Record<string, string> | undefined),
-        [sandboxHeader]: "1",
-        "x-alibi-mode": "verify",
-        "x-alibi-run-id": run.id,
-        "x-alibi-case-id": caseId,
-        "x-alibi-sandbox-id": verifySandbox.id,
-        accept: "application/json",
-      };
-      const init: RequestInit = {
-        method: step.request.method,
-        headers,
-      };
-      if (
-        step.request.body !== undefined &&
-        step.request.method !== "GET" &&
-        step.request.method !== "HEAD"
-      ) {
-        headers["content-type"] = headers["content-type"] ?? "application/json";
-        init.body = JSON.stringify(rewriteBody(step.request.body));
-      }
-      const resp = await fetch(url, init);
-      const text = await resp.text();
-      let parsed: { id?: string } | null = null;
-      try {
-        parsed = JSON.parse(text) as { id?: string };
-      } catch {
-        parsed = null;
-      }
-      const recordedId = (step.response?.body as { id?: string } | undefined)?.id;
-      if (recordedId && parsed?.id && recordedId !== parsed.id) {
-        idMap.set(recordedId, parsed.id);
-      }
-      replay.push({
-        stepOrder: step.order,
-        path,
-        status: resp.status,
-        sandboxId: verifySandbox.id,
+      run = startRun(project.id, {
+        caseId,
+        baselineVersion: req.body?.baselineVersion,
+        mode: "verify",
       });
     } catch (err) {
-      replay.push({
-        stepOrder: step.order,
-        path,
-        error: (err as Error).message,
-        sandboxId: verifySandbox.id,
-      });
+      res.status(400).json({ error: (err as Error).message });
+      return;
     }
-  }
 
-  try {
-    releaseSandbox(verifySandbox.id);
-  } catch {
-    /* ignore */
-  }
+    // Checkout an isolated sandbox for verify (default warm_pool), same as Record.
+    let verifySandbox;
+    try {
+      const isolationMode = (req.body?.isolationMode as IsolationMode) || "warm_pool";
+      verifySandbox = checkoutSandbox(project.id, {
+        isolationMode,
+        sessionId: run.id,
+        recorder: "verify-live",
+      });
+    } catch (err) {
+      finishRun(run.id, { status: "error" });
+      res.status(400).json({ error: (err as Error).message });
+      return;
+    }
 
-  const finished = finishRun(run.id);
-  res.status(201).json({ run: finished, replay, sandbox: verifySandbox });
+    const sandboxHeader = String(req.body?.sandboxHeader ?? "x-alibi-sandbox");
+    const replay: Array<{
+      stepOrder: number;
+      path: string;
+      status?: number;
+      error?: string;
+      sandboxId?: string;
+    }> = [];
+
+    /** Map recorded resource ids → live ids from prior responses (e.g. ord_*). */
+    const idMap = new Map<string, string>();
+
+    function rewritePath(path: string): string {
+      let out = path;
+      for (const [from, to] of idMap) {
+        out = out.split(from).join(to);
+      }
+      return out;
+    }
+
+    function rewriteBody(body: unknown): unknown {
+      if (body == null || typeof body !== "object") return body;
+      const raw = JSON.stringify(body);
+      let next = raw;
+      for (const [from, to] of idMap) {
+        next = next.split(JSON.stringify(from)).join(JSON.stringify(to));
+        next = next.split(from).join(to);
+      }
+      try {
+        return JSON.parse(next);
+      } catch {
+        return body;
+      }
+    }
+
+    for (const step of c.steps) {
+      const path = rewritePath(step.request.path);
+      const url = `${targetBaseUrl}${path}`;
+      try {
+        const headers: Record<string, string> = {
+          ...(strict ? { "x-alibi-baseline-id": baseline!.id } : step.request.headers),
+          [sandboxHeader]: "1",
+          "x-alibi-mode": "verify",
+          "x-alibi-run-id": run.id,
+          "x-alibi-case-id": caseId,
+          "x-alibi-sandbox-id": verifySandbox.id,
+          accept: "application/json",
+        };
+        const init: RequestInit = {
+          method: step.request.method,
+          headers,
+        };
+        if (
+          step.request.body !== undefined &&
+          step.request.method !== "GET" &&
+          step.request.method !== "HEAD"
+        ) {
+          headers["content-type"] = headers["content-type"] ?? "application/json";
+          init.body = JSON.stringify(rewriteBody(step.request.body));
+        }
+        if (new URL(url).origin !== new URL(targetBaseUrl).origin) throw new Error("invalid replay origin");
+        const resp = await fetch(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(30000) });
+        const text = await resp.text();
+        let parsed: { id?: string } | null = null;
+        try {
+          parsed = JSON.parse(text) as { id?: string };
+        } catch {
+          parsed = null;
+        }
+        const recordedId = (step.response?.body as { id?: string } | undefined)?.id;
+        if (recordedId && parsed?.id && recordedId !== parsed.id) {
+          idMap.set(recordedId, parsed.id);
+        }
+        replay.push({
+          stepOrder: step.order,
+          path,
+          status: resp.status,
+          sandboxId: verifySandbox.id,
+        });
+      } catch (err) {
+        replay.push({
+          stepOrder: step.order,
+          path,
+          error: (err as Error).message,
+          sandboxId: verifySandbox.id,
+        });
+      }
+    }
+
+    try {
+      releaseSandbox(verifySandbox.id);
+    } catch {
+      /* ignore */
+    }
+
+    // Express SDK reports after response finish. Allow bounded time for the final upload.
+    const deadline = Date.now() + 1500;
+    while (run.stepResults.length < c.steps.length && Date.now() < deadline && !replay.some(r => r.error)) {
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    const missingEvidence = strict && c.steps.some((step, i) => {
+      const report = run.stepActuals?.[i];
+      const actual = report?.actual as { baselineId?: string; plugins?: string[] } | undefined;
+      return report?.order !== step.order || actual?.baselineId !== baseline?.id ||
+        !Array.isArray(actual?.plugins) || !actual.plugins.length ||
+        [...step.mutations, ...step.reads].some(obs => !actual.plugins?.includes(obs.plugin));
+    });
+    const invalid = missingEvidence || replay.some(r => r.error || !r.status) ||
+      (strict && (project.activeBaselineId !== baseline?.id || c.caseVersion !== req.body.caseVersion));
+    const statusMismatch = replay.some((r, i) =>
+      c.steps[i]?.response && c.steps[i].response?.status !== r.status);
+    const finished = finishRun(run.id, invalid ? { status: "error" }
+      : statusMismatch ? { status: "failed" } : undefined);
+    res.status(201).json({ run: finished, replay, sandbox: verifySandbox });
+  } finally {
+    activeReplays.delete(targetBaseUrl);
+  }
 });
 
 api.get("/runs", (req, res) => {

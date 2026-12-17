@@ -36,6 +36,10 @@ Full narrative: [docs/use-cases.md](./docs/use-cases.md).
 
 ---
 
+## Coding agents
+
+Use the [Alibi skill, CLI and MCP server](skills/alibi/README.md) to record trusted API journeys and verify observed side effects before and after a change. The developer preview runs locally and defaults to read-only access. See [release packaging](docs/agent-marketplace.md).
+
 ## Quickstart
 
 ### 1. Start the stack
